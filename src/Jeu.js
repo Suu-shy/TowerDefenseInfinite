@@ -1,0 +1,686 @@
+import Base from './Base.js';
+import Tireur from './Tourelle_base.js';
+import Tourelle from './Tourelle.js';
+import { MONDES } from './Mondes.js';
+import Emplacement from './Emplacement.js';
+import Projectile from './Projectile.js';
+import Ennemi from './Ennemi.js';
+import Vagues from './Vagues.js';
+import Interface, { VITESSES } from './Interface.js';
+import Surcharge from './Surcharge.js';
+import Particule from './Particule.js';
+
+const ETATS = ['NAVIGATION', 'CONSTRUCTION', 'PAUSE', 'GAME_OVER', 'VICTOIRE'];
+const ZOOM_MIN = 0.3; // dézoom maximum
+const ZOOM_MAX = 2;
+const PAS_ZOOM = 1.15;
+const BUDGET_MS = 30; // à x5 / x10, on arrête de simuler si l'image prend trop de temps (le jeu ralentit au lieu de geler)
+const TAILLE_REFERENCE = 900; // le monde est dessiné à l'échelle min(largeur, hauteur) / 900
+const HAUSSE_PRIX = 1.08; // chaque tourelle d'un type rend la suivante du même type 8 % plus chère
+
+const TOUCHES_SURCHARGE = ['q', 'w', 'e', 'r', 'z']; // une touche par type (même ordre que le catalogue)
+const CLE_RECORD = 'defendsLaBaseRecord'; // + numéro du monde (le Monde 1 garde l'ancienne clé)
+
+function cleRecord(monde) {
+  return monde === 1 ? CLE_RECORD : CLE_RECORD + monde;
+}
+
+function lireRecord(monde) {
+  try {
+    return Number(localStorage.getItem(cleRecord(monde))) || 0;
+  } catch {
+    return 0; // stockage indisponible : pas de record sauvegardé
+  }
+}
+
+// Chef d'orchestre : machine à états (FSM), argent, vagues et boucle polymorphe.
+// Le monde a la base pour origine (0, 0) : le jeu s'adapte à toutes les tailles d'écran.
+export default class Jeu {
+  #etat; // [POO] État courant de la FSM (un seul à la fois)
+  #etatAvantPause = 'NAVIGATION'; // état à retrouver à la reprise
+  #argent; // [POO] Argent privé
+  #vitesse; // [POO] Vitesse d'exécution (x1, x2, x3, x5, x10), modifiable uniquement via le setter
+  #zoom = 1; // [POO] Zoom de la caméra (purement visuel : le gameplay ne change pas)
+  #argentInfini = false; // touche de test A
+  #tueurInstantane = false; // touche de test K
+
+  constructor(monde = 1) {
+    this.monde = monde; // numéro du monde (1 ou 2) : décide tourelles, ennemis, vagues et décor
+    this.config = MONDES[monde];
+    this.#etat = 'NAVIGATION';
+    this.#argent = this.config.argentDepart;
+    this.#vitesse = 1;
+    this.base = new Base(0, 0);
+    this.entites = [this.base]; // UN SEUL tableau pour toute la population
+    this.vagues = new Vagues(this.config.vagues);
+    this.ui = new Interface();
+    // Un exemplaire de chaque tourelle : sert de modèle (prix, stats) et de tourelle fantôme
+    this.catalogue = this.config.tourelles();
+    this.indexModele = 0;
+    this.surcharges = this.catalogue.map(() => new Surcharge()); // une Overcharge par type
+    this.zones = this.catalogue.map((m) => m.prixZone === 0); // zone débloquée ? (certaines sont à acheter)
+    this.vagueBonus = 0; // dernière vague dont le bonus a été versé
+    this.elites = this.catalogue.map(() => false); // une tourelle élite max par type
+    this.record = lireRecord(monde);
+    this.nouveauRecord = false;
+    this.emplacements = this.#creerEmplacements();
+  }
+
+  get etat() {
+    return this.#etat;
+  }
+
+  get estDernierMonde() {
+    return !MONDES[this.monde + 1];
+  }
+
+  set etat(nouvelEtat) {
+    if (!ETATS.includes(nouvelEtat)) {
+      console.warn('État inconnu : ' + nouvelEtat);
+      return;
+    }
+    this.#etat = nouvelEtat;
+  }
+
+  get vitesse() {
+    return this.#vitesse;
+  }
+
+  // [POO] Setter validant : seules les vitesses x1, x2 et x3 sont acceptées
+  set vitesse(nouvelleVitesse) {
+    if (!VITESSES.includes(nouvelleVitesse)) return;
+    this.#vitesse = nouvelleVitesse;
+  }
+
+  get etatAvantPause() {
+    return this.#etatAvantPause;
+  }
+
+  get argent() {
+    return this.#argent;
+  }
+
+  get argentInfini() {
+    return this.#argentInfini;
+  }
+
+  get tueurInstantane() {
+    return this.#tueurInstantane;
+  }
+
+  gagner(montant) {
+    this.#argent += montant;
+  }
+
+  // Renvoie true si le paiement a eu lieu (toujours vrai en argent infini)
+  depenser(montant) {
+    if (this.#argentInfini) return true;
+    if (montant > this.#argent) return false;
+    this.#argent -= montant;
+    return true;
+  }
+
+  // ---------- Monde / écran ----------
+  get echelleBase() {
+    return Math.min(width, height) / TAILLE_REFERENCE; // sert aussi à placer l'apparition des ennemis
+  }
+
+  get echelle() {
+    return this.echelleBase * this.#zoom;
+  }
+
+  get zoom() {
+    return this.#zoom;
+  }
+
+  // [POO] Setter validant : le zoom reste entre ZOOM_MIN et ZOOM_MAX
+  set zoom(valeur) {
+    this.#zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, valeur));
+  }
+
+  zoomer(facteur) {
+    this.zoom = this.#zoom * facteur;
+  }
+
+  get sourisX() {
+    return (mouseX - width / 2) / this.echelle;
+  }
+
+  get sourisY() {
+    return (mouseY - height / 2) / this.echelle;
+  }
+
+  get modele() {
+    return this.catalogue[this.indexModele];
+  }
+
+  // Ennemis vivants à l'écran
+  get ennemisSurTerrain() {
+    let total = 0;
+    for (const entite of this.entites) {
+      if (entite instanceof Ennemi && !entite.estMort) total++;
+    }
+    return total;
+  }
+
+  get ennemisRestants() {
+    return this.vagues.restants + this.ennemisSurTerrain;
+  }
+
+  // Nombre de tourelles déjà posées pour un type du catalogue
+  nbPosees(indexType) {
+    let total = 0;
+    for (const entite of this.entites) {
+      if (entite instanceof Tourelle && entite.indexType === indexType) total++;
+    }
+    return total;
+  }
+
+  // Plafond du type atteint : plus de pose possible
+  estPlein(indexType) {
+    return this.nbPosees(indexType) >= this.catalogue[indexType].maximum;
+  }
+
+  // Nombre de tourelles du type qui débloque son Overcharge / l'élite (monde à emplacements libres : 3 suffisent)
+  seuil(indexType) {
+    const max = this.catalogue[indexType].maximum;
+    return this.config.placementLibre ? Math.min(3, max) : max;
+  }
+
+  estComplet(indexType) {
+    return this.nbPosees(indexType) >= this.seuil(indexType);
+  }
+
+  // Toutes les tourelles posées du type sont au niveau max ?
+  toutesAuMax(indexType) {
+    for (const entite of this.entites) {
+      if (entite instanceof Tourelle && entite.indexType === indexType && !entite.estAuMax) return false;
+    }
+    return true;
+  }
+
+  // Passage élite possible : type complet, toutes ses tourelles au max, et pas encore d'élite
+  eliteDisponible(indexType) {
+    return this.estComplet(indexType) && this.toutesAuMax(indexType) && !this.elites[indexType];
+  }
+
+  // Le prix grimpe doucement (exponentiel) avec le nombre de tourelles du même type déjà posées
+  prixTourelle(indexType) {
+    return Math.round(this.catalogue[indexType].prixBase * HAUSSE_PRIX ** this.nbPosees(indexType));
+  }
+
+  // Un anneau d'emplacements par type, centré sur la base (Rafale au plus près, Sniper au plus loin)
+  #creerEmplacements() {
+    const emplacements = [];
+    if (this.config.placementLibre) {
+      // Monde 2 : des emplacements communs (indexType -1 = tout type accepté)
+      this.config.anneaux.forEach(([rayon, nombre], k) => {
+        for (let i = 0; i < nombre; i++) {
+          const angle = ((i + (k % 2) * 0.5) / nombre) * Math.PI * 2 - Math.PI / 2;
+          emplacements.push(new Emplacement(this.base.x + Math.cos(angle) * rayon, this.base.y + Math.sin(angle) * rayon, -1));
+        }
+      });
+      return emplacements;
+    }
+    this.catalogue.forEach((modele, indexType) => {
+      for (let i = 0; i < modele.maximum; i++) {
+        const angle = (i / modele.maximum) * Math.PI * 2 - Math.PI / 2;
+        emplacements.push(
+          new Emplacement(
+            this.base.x + Math.cos(angle) * modele.rayonAnneau,
+            this.base.y + Math.sin(angle) * modele.rayonAnneau,
+            indexType
+          )
+        );
+      }
+    });
+    return emplacements;
+  }
+
+  // ---------- Entrées ----------
+  basculerMode() {
+    this.etat = this.etat === 'CONSTRUCTION' ? 'NAVIGATION' : 'CONSTRUCTION';
+  }
+
+  selectionnerModele(index) {
+    this.etat = 'CONSTRUCTION';
+    if (!this.zones[index] && !this.zoneDebloquable(index)) return; // tourelle finale : tout le reste doit être acheté
+    if (!this.zones[index] && !this.#acheterZone(index)) return; // zone verrouillée : on tente de l'acheter
+    this.indexModele = index;
+  }
+
+  // Tourelle finale : tous les autres types doivent avoir leur zone ET tous leurs emplacements pris (hors améliorations)
+  zoneDebloquable(index) {
+    if (!this.catalogue[index].exigeTout) return true;
+    return this.catalogue.every((_, i) => i === index || (this.zones[i] && this.estComplet(i)));
+  }
+
+  // Nouvelle zone (anneau) autour de la base : débloque un nouveau type de tourelle
+  #acheterZone(index) {
+    if (!this.depenser(this.catalogue[index].prixZone)) return false;
+    this.zones[index] = true;
+    const rayon = this.catalogue[index].rayonAnneau;
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      this.entites.push(new Particule(Math.cos(a) * rayon, Math.sin(a) * rayon, Math.cos(a) * 2, Math.sin(a) * 2, 40, this.catalogue[index].couleur));
+    }
+    return true;
+  }
+
+  // PAUSE <-> état précédent (NAVIGATION ou CONSTRUCTION)
+  mettreEnPause() {
+    if (this.etat !== 'NAVIGATION' && this.etat !== 'CONSTRUCTION') return;
+    this.#etatAvantPause = this.etat;
+    this.etat = 'PAUSE';
+  }
+
+  reprendre() {
+    if (this.etat === 'PAUSE') this.etat = this.#etatAvantPause;
+  }
+
+  // x1 -> x2 -> x3 -> x1
+  changerVitesse() {
+    this.vitesse = VITESSES[(VITESSES.indexOf(this.#vitesse) + 1) % VITESSES.length];
+  }
+
+  appuyerTouche(touche) {
+    const minuscule = touche.toLowerCase();
+    if (touche === '-') this.zoomer(1 / PAS_ZOOM);
+    else if (touche === '+' || touche === '=') this.zoomer(PAS_ZOOM);
+    else if (touche === '0') this.zoom = 1;
+    if (minuscule === 'p') {
+      if (this.etat === 'PAUSE') this.reprendre();
+      else this.mettreEnPause();
+      return;
+    }
+    if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
+    const indexSurcharge = TOUCHES_SURCHARGE.indexOf(minuscule);
+    if (indexSurcharge !== -1) this.surcharger(indexSurcharge);
+    if (minuscule === 'h') this.ui.afficherAide = !this.ui.afficherAide;
+    if (minuscule === 'x') {
+      for (let i = 0; i < this.catalogue.length; i++) this.surcharger(i); // X : toutes les Overcharge prêtes d'un coup
+    }
+    if (minuscule === 'b') this.basculerMode();
+    else if (minuscule === 'v') this.changerVitesse();
+    else if (minuscule === 'a') this.#argentInfini = !this.#argentInfini;
+    else if (minuscule === 'k') this.#tueurInstantane = !this.#tueurInstantane;
+    else if (minuscule === 't') this.#tuerVagueActuelle();
+    else if (minuscule === 'n') {
+      this.#tuerVagueActuelle(); // test : saute à la vague finale
+      this.vagues.preparerVagueFinale();
+    }
+    else if (this.etat === 'CONSTRUCTION' && minuscule === 'u') this.#toutAmeliorer(null); // U : tout améliorer
+    else if (this.etat === 'CONSTRUCTION' && minuscule === 'y') this.#toutAmeliorer(this.indexModele); // Y : seulement le type choisi
+    else if (this.etat === 'CONSTRUCTION' && minuscule === 'f') this.#toutPoser(); // F : remplir les emplacements libres du type choisi
+    const numero = Number(touche);
+    if (numero >= 1 && numero <= this.catalogue.length) this.selectionnerModele(numero - 1);
+  }
+
+  cliquer() {
+    if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE') return;
+    if (this.etat === 'PAUSE') {
+      this.reprendre(); // n'importe quel clic relance la partie
+      return;
+    }
+    if (this.ui.boutonPauseSurvole()) {
+      this.mettreEnPause();
+      return;
+    }
+    const surcharge = this.ui.surchargeSurvolee(this.catalogue.length);
+    if (surcharge !== -1) {
+      this.surcharger(surcharge);
+      return;
+    }
+    const carte = this.etat === 'CONSTRUCTION' ? this.ui.carteSurvolee(this.catalogue.length) : -1;
+    if (carte !== -1) {
+      this.selectionnerModele(carte);
+      return;
+    }
+    const bouton = this.ui.zoomSurvole();
+    if (bouton === 'moins') this.zoomer(1 / PAS_ZOOM);
+    else if (bouton === 'plus') this.zoomer(PAS_ZOOM);
+    else if (bouton === 'reset') this.zoom = 1;
+    if (bouton !== null) return;
+    const vitesse = this.ui.vitesseSurvolee();
+    if (vitesse !== 0) {
+      this.vitesse = vitesse;
+      return;
+    }
+    if (this.ui.boutonModeSurvole()) {
+      this.basculerMode();
+      return;
+    }
+    if (this.etat !== 'CONSTRUCTION') return;
+    const survole = this.#tireurSurvole();
+    if (survole instanceof Tourelle) this.#ameliorer(survole);
+    else if (survole === this.base) this.#ameliorerBase();
+    else if (survole === null) this.#poserTourelle();
+  }
+
+  // Overcharge : possible seulement quand TOUS les emplacements du type sont occupés
+  surcharger(indexType) {
+    if (indexType < this.catalogue.length && this.estComplet(indexType)) this.surcharges[indexType].activer();
+  }
+
+  #ameliorer(tourelle) {
+    if (tourelle.estAuMax) {
+      this.#promouvoir(tourelle);
+      return;
+    }
+    if (!this.depenser(tourelle.prixAmelioration)) return;
+    tourelle.ameliorer();
+  }
+
+  // Tourelle au max : si tout son type est au max, on peut en choisir UNE pour la passer élite (niveau 6)
+  #promouvoir(tourelle) {
+    if (!tourelle.peutEtrePromue || !this.eliteDisponible(tourelle.indexType)) return;
+    if (!this.depenser(tourelle.prixElite)) return;
+    tourelle.promouvoir();
+    this.elites[tourelle.indexType] = true;
+  }
+
+  #ameliorerBase() {
+    if (this.base.estAuMax || !this.depenser(this.base.prixAmelioration)) return;
+    this.base.ameliorer();
+  }
+
+  // La tourelle choisie se pose sur un emplacement libre de SON anneau
+  #poserTourelle() {
+    const emplacement = this.#emplacementSurvole();
+    if (emplacement === null || !this.depenser(this.prixTourelle(this.indexModele))) return;
+    this.#creerTourelle(emplacement);
+  }
+
+  #creerTourelle(emplacement) {
+    const TypeTourelle = this.modele.constructor; // même classe que le modèle choisi
+    const tourelle = new TypeTourelle(emplacement.x, emplacement.y);
+    tourelle.angle = Math.atan2(emplacement.y - this.base.y, emplacement.x - this.base.x); // pointe vers l'extérieur
+    tourelle.indexType = this.indexModele; // sert à retrouver l'Overcharge de son type
+    this.entites.push(tourelle);
+    emplacement.occuper();
+  }
+
+  // Achats groupés : améliore toujours la moins chère d'abord (les niveaux restent équilibrés) tant que l'argent suffit.
+  // indexType = null : toutes les tourelles + la base ; sinon seulement les tourelles de ce type.
+  #toutAmeliorer(indexType) {
+    for (let securite = 0; securite < 500; securite++) {
+      let choix = null;
+      let prix = Infinity;
+      for (const e of this.entites) {
+        if (!(e instanceof Tourelle) || e.estAuMax || e.estMort) continue;
+        if (indexType !== null && e.indexType !== indexType) continue;
+        if (e.prixAmelioration < prix) {
+          prix = e.prixAmelioration;
+          choix = e;
+        }
+      }
+      if (indexType === null && !this.base.estAuMax && this.base.prixAmelioration < prix) {
+        prix = this.base.prixAmelioration;
+        choix = this.base;
+      }
+      if (choix === null || !this.depenser(prix)) return;
+      choix.ameliorer();
+    }
+  }
+
+  // Pose une tourelle du type choisi sur chaque emplacement libre de son anneau, tant que l'argent suffit
+  #toutPoser() {
+    for (const emplacement of this.emplacements) {
+      if ((!this.config.placementLibre && emplacement.indexType !== this.indexModele) || emplacement.occupe) continue;
+      if (this.estPlein(this.indexModele) || !this.depenser(this.prixTourelle(this.indexModele))) return;
+      this.#creerTourelle(emplacement);
+    }
+  }
+
+  // La base ou la tourelle sous la souris (null si aucune)
+  #tireurSurvole() {
+    for (const entite of this.entites) {
+      if (entite instanceof Tireur && entite.estSurvole(this.sourisX, this.sourisY)) return entite;
+    }
+    return null;
+  }
+
+  // L'emplacement libre du type choisi sous la souris (null si aucun)
+  #emplacementSurvole() {
+    const libre = this.config.placementLibre;
+    if (libre && this.estPlein(this.indexModele)) return null;
+    for (const emplacement of this.emplacements) {
+      if ((!libre && emplacement.indexType !== this.indexModele) || emplacement.occupe) continue;
+      if (emplacement.estSurvole(this.sourisX, this.sourisY)) return emplacement;
+    }
+    return null;
+  }
+
+  // Test (touche T) : tue les ennemis présents ET ceux de la vague qui n'étaient pas encore apparus
+  #tuerVagueActuelle() {
+    for (const entite of this.entites) {
+      if (entite instanceof Ennemi) entite.detruire();
+    }
+    this.vagues.abandonnerVague();
+  }
+
+  // ---------- Mise à jour ----------
+  // À x2 / x3, on simule plusieurs fois la même frame (le gameplay reste identique, juste plus rapide)
+  mettreAJour() {
+    const debut = performance.now();
+    for (let i = 0; i < this.#vitesse; i++) {
+      this.#etape();
+      if (performance.now() - debut > BUDGET_MS) break;
+    }
+  }
+
+  #etape() {
+    if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
+    this.#faireApparaitre();
+    for (const surcharge of this.surcharges) surcharge.mettreAJour();
+    for (const entite of this.entites) {
+      if (entite instanceof Tourelle) entite.surcharge = this.surcharges[entite.indexType].active;
+      // Test (touche K) : chaque projectile tue sa cible en un coup, même ceux tirés pendant cette boucle
+      if (this.#tueurInstantane && entite instanceof Projectile) entite.degats = Infinity;
+      entite.mettreAJour(this.entites); // boucle polymorphe
+    }
+    this.#collisionsAvecBase();
+    this.#nettoyer();
+    this.#bonusFinDeVague();
+    if (this.base.estMort) {
+      this.etat = 'GAME_OVER';
+      this.#enregistrerRecord();
+    } else if (this.vagues.estVagueFinale && this.ennemisRestants === 0) {
+      this.etat = 'VICTOIRE'; // dernière vague vidée : le monde est terminé
+      this.#enregistrerRecord();
+    }
+  }
+
+  // Les vagues décident QUOI faire apparaître ; ici on décide OÙ (hors de l'écran, autour de la base)
+  #faireApparaitre() {
+    const TypeEnnemi = this.vagues.prochainEnnemi(this.ennemisSurTerrain);
+    if (TypeEnnemi === null) return;
+
+    const angle = random(Math.PI * 2);
+    const distance = Math.hypot(width, height) / (2 * this.echelleBase) + 40; // hors de l'écran au zoom 1
+    this.entites.push(
+      new TypeEnnemi(
+        this.base.x + Math.cos(angle) * distance,
+        this.base.y + Math.sin(angle) * distance,
+        this.base.x,
+        this.base.y,
+        this.vagues.facteurVie,
+        this.vagues.numero
+      )
+    );
+  }
+
+  // Un ennemi au contact reste collé à la base et la frappe toutes les secondes jusqu'à sa mort
+  #collisionsAvecBase() {
+    for (const entite of this.entites) {
+      if (!(entite instanceof Ennemi) || entite.estMort) continue;
+      if (dist(entite.x, entite.y, this.base.x, this.base.y) < this.base.rayon + entite.rayon) {
+        entite.attaquer(this.base);
+      }
+    }
+  }
+
+  // Nettoyage mémoire : on parcourt à l'envers pour splice() en sécurité
+  #nettoyer() {
+    for (let i = this.entites.length - 1; i >= 0; i--) {
+      const entite = this.entites[i];
+      if (!entite.estMort) continue;
+      if (entite instanceof Ennemi) {
+        this.gagner(entite.recompense);
+        this.#effetsMort(entite);
+      }
+      this.entites.splice(i, 1);
+    }
+  }
+
+  // Vague terminée (plus aucun ennemi) : petit bonus d'argent, une seule fois par vague
+  #bonusFinDeVague() {
+    const numero = this.vagues.numero;
+    if (numero === 0 || numero === this.vagueBonus || this.ennemisRestants > 0) return;
+    this.vagueBonus = numero;
+    const bonus = 15 + 3 * numero;
+    this.gagner(bonus);
+    this.entites.push(new Particule(this.base.x, this.base.y - 70, 0, -0.5, 80, [255, 215, 80], 'Vague finie +' + bonus + ' $'));
+  }
+
+  // Étincelles + « +N $ » à l'endroit où l'ennemi est mort
+  #effetsMort(ennemi) {
+    const nombre = 5 + Math.round(ennemi.rayon / 3);
+    for (let i = 0; i < nombre; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const vitesse = 1 + Math.random() * 2.5;
+      this.entites.push(
+        new Particule(ennemi.x, ennemi.y, Math.cos(angle) * vitesse, Math.sin(angle) * vitesse, 20 + Math.random() * 15, [255, 190, 90])
+      );
+    }
+    if (ennemi.recompense > 0) {
+      this.entites.push(new Particule(ennemi.x, ennemi.y - ennemi.rayon, 0, -0.8, 45, [255, 215, 80], '+' + ennemi.recompense));
+    }
+  }
+
+  #enregistrerRecord() {
+    this.nouveauRecord = this.vagues.numero > this.record;
+    if (!this.nouveauRecord) return;
+    this.record = this.vagues.numero;
+    try {
+      localStorage.setItem(cleRecord(this.monde), String(this.record));
+    } catch {}
+  }
+
+  // ---------- Affichage ----------
+  afficher() {
+    background(...this.config.fond); // couleur du monde
+
+    push();
+    translate(width / 2, height / 2);
+    scale(this.echelle);
+    const survole = this.#tireurSurvole();
+    if (this.etat === 'CONSTRUCTION') this.#afficherAidesConstruction(survole);
+    else if (this.etat === 'NAVIGATION' && survole !== null) survole.afficherPortee();
+    for (const entite of this.entites) {
+      entite.afficher(); // boucle polymorphe
+    }
+    if (this.etat === 'CONSTRUCTION') this.#afficherPrixAmelioration(survole);
+    pop();
+
+    this.ui.afficher(this);
+  }
+
+  #afficherAidesConstruction(survole) {
+    // Anneaux guides : un par type de tourelle
+    noFill();
+    stroke(255, 255, 255, 22);
+    strokeWeight(1);
+    if (this.config.placementLibre) {
+      for (const [rayon] of this.config.anneaux) circle(this.base.x, this.base.y, rayon * 2);
+    }
+    (this.config.placementLibre ? [] : this.catalogue).forEach((modele, i) => {
+      if (this.zones[i]) {
+        circle(this.base.x, this.base.y, modele.rayonAnneau * 2);
+        return;
+      }
+      push(); // zone verrouillée : anneau pointillé + prix
+      stroke(...modele.couleur, 90);
+      drawingContext.setLineDash([6, 8]);
+      circle(this.base.x, this.base.y, modele.rayonAnneau * 2);
+      pop();
+      noStroke();
+      fill(...modele.couleur);
+      textSize(9);
+      textAlign(CENTER, CENTER);
+      text(this.zoneDebloquable(i) ? 'Zone ' + modele.nom + ' : ' + modele.prixZone + ' $ (carte)' : 'Zone ' + modele.nom + ' : achetez tout le reste d\'abord', this.base.x, this.base.y - modele.rayonAnneau - 12);
+      noFill();
+      stroke(255, 255, 255, 22);
+    });
+
+    // Avec une trentaine de tourelles, seule la portée de celle qu'on survole est affichée
+    if (survole !== null) survole.afficherPortee();
+
+    // Emplacements libres (ceux du type choisi sont mis en valeur)
+    const emplacementVise = this.#emplacementSurvole();
+    for (const emplacement of this.emplacements) {
+      const type = emplacement.indexType === -1 ? this.indexModele : emplacement.indexType;
+      if (!this.zones[type]) continue;
+      emplacement.afficher(this.catalogue[type].couleur, emplacement.indexType === -1 || type === this.indexModele, emplacement === emplacementVise);
+    }
+
+    // Tourelle fantôme + prix sur l'emplacement emplacementVise
+    if (emplacementVise === null || survole !== null) return;
+    const prix = this.prixTourelle(this.indexModele);
+    this.modele.x = emplacementVise.x;
+    this.modele.y = emplacementVise.y;
+    this.modele.angle = Math.atan2(emplacementVise.y - this.base.y, emplacementVise.x - this.base.x);
+    this.modele.afficherPortee();
+    this.modele.afficher();
+    noStroke();
+    fill(this.argent >= prix || this.argentInfini ? color(120, 230, 150) : color(240, 100, 100));
+    textSize(10);
+    textAlign(CENTER, CENTER);
+    text(prix + ' $', emplacementVise.x, emplacementVise.y - 34);
+  }
+
+  // Couleur d'un prix : vert si on peut payer, rouge sinon
+  #couleurPrix(prix) {
+    return this.argent >= prix || this.argentInfini ? color(120, 230, 150) : color(240, 100, 100);
+  }
+
+  // Survol en construction : prix de l'amélioration (tourelle ou base)
+  #afficherPrixAmelioration(survole) {
+    noStroke();
+    textSize(9);
+    textAlign(CENTER, CENTER);
+    if (survole === this.base) {
+      const y = survole.y + survole.rayon + 28; // sous la base (la barre de vie est au-dessus)
+      if (survole.estAuMax) {
+        fill(255, 215, 80);
+        text('Base niveau MAX', survole.x, y);
+        return;
+      }
+      fill(this.#couleurPrix(survole.prixAmelioration));
+      text('Améliorer la base : ' + survole.prixAmelioration + ' $', survole.x, y);
+      fill(255, 215, 80);
+      text(survole.descriptionAmelioration, survole.x, y + 14);
+      return;
+    }
+    if (!(survole instanceof Tourelle)) return;
+    const y = survole.y - 34;
+    if (survole.estElite) {
+      fill(255, 215, 80);
+      text('ELITE niv. ' + survole.niveau, survole.x, y - 14);
+      text(survole.capacite, survole.x, y);
+    } else if (survole.estAuMax) {
+      if (this.eliteDisponible(survole.indexType)) {
+        fill(this.#couleurPrix(survole.prixElite));
+        text('Passer ELITE : ' + survole.prixElite + ' $', survole.x, y - 14);
+        fill(255, 215, 80);
+        text(survole.capacite, survole.x, y);
+      } else {
+        fill(255, 215, 80);
+        text('Niveau MAX', survole.x, y);
+      }
+    } else {
+      fill(this.#couleurPrix(survole.prixAmelioration));
+      text('Améliorer : ' + survole.prixAmelioration + ' $  (niv. ' + survole.niveau + '/' + survole.niveauMax + ')', survole.x, y);
+    }
+  }
+}

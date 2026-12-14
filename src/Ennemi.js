@@ -1,0 +1,85 @@
+import Entite from './Entite.js';
+
+const DUREE_RALENTI = 90; // frames (1,5 s à vitesse x1)
+const DUREE_BRULURE = 120; // frames de brûlure (2 s à vitesse x1)
+const DELAI_BRULURE = 20; // frames entre deux ticks de brûlure
+const DELAI_ATTAQUE = 60; // frames entre deux coups sur la base (= 1 seconde à vitesse x1)
+
+// Classe MÈRE des ennemis : avance en ligne droite vers la cible (la base),
+// puis, au contact, reste collé à elle et la frappe toutes les secondes jusqu'à être tué.
+export default class Ennemi extends Entite {
+  #pv; // [POO] Points de vie privés
+  #etat = 'MARCHE'; // [POO] Mini-FSM de l'ennemi : MARCHE -> ATTAQUE (une fois au contact de la base)
+  #delaiAttaque = DELAI_ATTAQUE;
+  #ralenti = 0; // frames de ralentissement restantes
+  #brulure = 0; // frames de brûlure restantes (Monde 2)
+  #degatsBrulure = 0; // dégâts par tick de brûlure
+
+  constructor(x, y, cibleX, cibleY, vitesse, pv, rayon) {
+    const angle = Math.atan2(cibleY - y, cibleX - x);
+    super(x, y, Math.cos(angle) * vitesse, Math.sin(angle) * vitesse, rayon);
+    this.#pv = pv;
+    this.pvMax = pv;
+    this.recompense = 0; // argent gagné à la mort (défini par les filles)
+    this.degats = 0; // dégâts infligés à la base à chaque coup (défini par les filles)
+    this.armure = 0; // retire ce montant à CHAQUE coup reçu (min. 25 % du coup) : punit les tirs faibles
+  }
+
+  get pv() {
+    return this.#pv;
+  }
+
+  ralentir() {
+    this.#ralenti = DUREE_RALENTI;
+  }
+
+  // Brûlure : dégâts sur la durée qui IGNORENT l'armure (se rafraîchit, ne s'empile pas)
+  enflammer(degatsParTick) {
+    this.#brulure = DUREE_BRULURE;
+    this.#degatsBrulure = Math.max(this.#degatsBrulure, degatsParTick);
+  }
+
+  // Ralenti : avance à 50 % de sa vitesse
+  deplacer() {
+    const facteur = this.#ralenti > 0 ? 0.5 : 1;
+    if (this.#ralenti > 0) this.#ralenti--;
+    this.x += this.vx * facteur;
+    this.y += this.vy * facteur;
+    if (this.#brulure > 0) {
+      this.#brulure--;
+      if (this.#brulure % DELAI_BRULURE === 0) this.recevoirDegats(this.#degatsBrulure, true);
+      if (this.#brulure === 0) this.#degatsBrulure = 0;
+    }
+  }
+
+  // [POO] Seul moyen de blesser un ennemi : méthode sécurisée
+  recevoirDegats(degats, ignoreArmure = false) {
+    if (this.estMort || degats <= 0) return;
+    if (this.armure > 0 && !ignoreArmure) degats = Math.max(degats * 0.25, degats - this.armure);
+    this.#pv = Math.max(0, this.#pv - degats);
+    if (this.#pv === 0) this.detruire();
+  }
+
+  // Appelée à chaque frame où l'ennemi touche la base : il s'arrête puis frappe toutes les secondes
+  attaquer(base) {
+    if (this.#etat === 'MARCHE') {
+      this.#etat = 'ATTAQUE';
+      this.vx = 0;
+      this.vy = 0;
+    }
+    this.#delaiAttaque--;
+    if (this.#delaiAttaque > 0) return;
+    base.recevoirDegats(this.degats);
+    this.#delaiAttaque = DELAI_ATTAQUE;
+  }
+
+  afficherBarreVie() {
+    const largeur = this.rayon * 2;
+    const haut = this.y - this.rayon - 9;
+    noStroke();
+    fill(60);
+    rect(this.x - this.rayon, haut, largeur, 4);
+    fill(this.#brulure > 0 ? color(255, 150, 60) : this.#ralenti > 0 ? color(110, 190, 255) : color(80, 220, 100)); // orange = brûle, bleu = ralenti
+    rect(this.x - this.rayon, haut, largeur * (this.#pv / this.pvMax), 4);
+  }
+}
