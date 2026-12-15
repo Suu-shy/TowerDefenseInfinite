@@ -3,6 +3,7 @@ import Ennemi from './Ennemi.js';
 import Obus from './Obus.js';
 import ZoneDegats from './ZoneDegats.js';
 import Soldat from './Soldat.js';
+import Son from './Son.js';
 
 const PRIX_AMELIORATION = [500, 1000, 1800, 3000, 5000]; // 1 zone ; 2 obus ; 3 soldats ; 4 deuxième canon ; 5 bouclier
 const DESCRIPTIONS = ['Dégâts de zone', 'Artillerie : obus + zone', 'Soldat toutes les 8 s', 'Deuxième canon', 'Bouclier d\'énergie'];
@@ -30,6 +31,7 @@ export default class Base extends Tireur {
     super(x, y, 30, 150, 30, 12);
     this.#pv = 100;
     this.pvMax = 100;
+    this.sonTir = 'tirBase';
   }
 
   get pv() {
@@ -75,9 +77,13 @@ export default class Base extends Tireur {
       this.#bouclier -= absorbe;
       this.#sansDegats = 0;
       degats -= absorbe;
-      if (degats <= 0) return;
+      if (degats <= 0) {
+        Son.jouer('bouclier');
+        return;
+      }
     }
     this.#pv = Math.max(0, this.#pv - degats);
+    Son.jouer('degatsBase');
     if (this.#pv === 0) this.detruire();
   }
 
@@ -118,6 +124,7 @@ export default class Base extends Tireur {
     const y = cible.y + cible.vy * Obus.DUREE_VOL;
     this.angle = Math.atan2(y - this.y, x - this.x);
     entites.push(new Obus(this.x, this.y, x, y));
+    Son.jouer('obusLancement');
     this.#charge = 0;
   }
 
@@ -129,6 +136,7 @@ export default class Base extends Tireur {
     this.#attenteSoldat = 0;
     const a = Math.random() * Math.PI * 2;
     entites.push(new Soldat(this.x + Math.cos(a) * this.rayon, this.y + Math.sin(a) * this.rayon, this.x, this.y));
+    Son.jouer('soldat');
   }
 
   // L'ennemi à portée autour duquel il y a le plus d'autres ennemis

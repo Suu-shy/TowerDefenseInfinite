@@ -10,6 +10,7 @@ export default class TourelleCanon extends Tourelle {
     this.maximum = 15;
     this.rayonAnneau = 195;
     this.capacite = 'Double tir';
+    this.sonTir = 'canon';
   }
 
   // Élite : le 2e canon tire un instant APRÈS le 1er, vers une AUTRE cible (ou la même s'il n'y en a qu'une)

@@ -12,6 +12,7 @@ export default class TourelleBraise extends Tourelle {
     this.rayonAnneau = 135;
     this.chaleurParTir = 6;
     this.capacite = 'Étincelles : zone';
+    this.sonTir = 'braise';
   }
 
   creerProjectile(cible) {

@@ -1,4 +1,5 @@
 import Tourelle from './Tourelle.js';
+import Son from './Son.js';
 
 // Fille n°2 : très longue portée, tir lent et puissant, triangle violet long et fin.
 // 5 emplacements, anneau le plus proche de la base.
@@ -11,6 +12,7 @@ export default class TourelleSniper extends Tourelle {
     this.maximum = 5;
     this.rayonAnneau = 75;
     this.capacite = 'Critiques x3 (25 %)';
+    this.sonTir = 'sniper';
   }
 
   // Élite : long canon fin + lunette
@@ -32,6 +34,7 @@ export default class TourelleSniper extends Tourelle {
       projectile.degats *= 3;
       projectile.couleur = [255, 120, 60];
       projectile.rayon = 6;
+      Son.jouer('critique');
     }
     return projectile;
   }

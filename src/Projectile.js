@@ -1,6 +1,8 @@
 import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
+import Son from './Son.js';
+import Qualite from './Qualite.js';
 
 // Projectile à tête chercheuse : il suit sa cible jusqu'à l'impact.
 export default class Projectile extends Entite {
@@ -34,6 +36,7 @@ export default class Projectile extends Entite {
 
   #toucher(entites) {
     this.cible.recevoirDegats(this.degats);
+    Son.jouer(this.rayonZone > 0 ? 'explosion' : 'impact');
     if (this.ralentit) this.cible.ralentir();
     if (this.brule > 0) this.cible.enflammer(this.brule);
     if (this.rayonZone > 0) {
@@ -43,8 +46,9 @@ export default class Projectile extends Entite {
           entite.recevoirDegats(this.degats * this.partZone);
         }
       }
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+      const nb = Qualite.particules(8);
+      for (let i = 0; i < nb; i++) {
+        const a = (i / nb) * Math.PI * 2;
         entites.push(new Particule(this.cible.x, this.cible.y, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 14, [255, 170, 60]));
       }
     }

@@ -1,4 +1,5 @@
 import Tireur from './Tourelle_base.js';
+import Son from './Son.js';
 
 const NIVEAU_MAX = 5;
 const SURCHARGE_CADENCE = 0.4; // Overcharge : délai entre deux tirs x0,4 (soit 2,5x plus de tirs)
@@ -62,7 +63,10 @@ export default class Tourelle extends Tireur {
   apresTir() {
     if (this.chaleurParTir === 0) return;
     this.#chaleur = Math.min(CHALEUR_MAX, this.#chaleur + this.chaleurParTir * (1 + (CHAUFFE_CHAUD * this.#chaleur) / CHALEUR_MAX));
-    if (this.#chaleur >= CHALEUR_MAX) this.#surchauffe = true;
+    if (this.#chaleur >= CHALEUR_MAX && !this.#surchauffe) {
+      this.#surchauffe = true;
+      Son.jouer('surchauffe');
+    }
   }
 
   // Appelé par les tourelles de soutien (Cryo) en plus du refroidissement naturel

@@ -52,6 +52,12 @@ export default class Ennemi extends Entite {
     }
   }
 
+  // Soin (Régénérant du Mode Infini) : jamais au-delà des PV max
+  soigner(montant) {
+    if (this.estMort) return;
+    this.#pv = Math.min(this.pvMax, this.#pv + montant);
+  }
+
   // [POO] Seul moyen de blesser un ennemi : méthode sécurisée
   recevoirDegats(degats, ignoreArmure = false) {
     if (this.estMort || degats <= 0) return;

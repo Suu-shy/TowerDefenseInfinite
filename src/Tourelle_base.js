@@ -1,6 +1,7 @@
 import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Projectile from './Projectile.js';
+import Son from './Son.js';
 
 // Classe MÈRE de tout ce qui tire (Base et Tourelle) : évite de dupliquer le code de tir.
 export default class Tireur extends Entite {
@@ -13,6 +14,7 @@ export default class Tireur extends Entite {
     this.angle = 0;
     this.recul = [0, 0]; // recul visuel de chaque canon (1 = vient de tirer)
     this.secondTir = null; // tir différé du deuxième canon : { cible, delai }
+    this.sonTir = 'canon'; // nom du son joué à chaque tir (voir Son.js)
   }
 
   // Redéfinis par Tourelle (Overcharge) : valeurs réellement utilisées au tir
@@ -61,6 +63,7 @@ export default class Tireur extends Entite {
       if (c) {
         entites.push(this.creerProjectile(c));
         this.recul[1] = 1; // le 2e canon tire APRÈS le premier
+        Son.jouer(this.sonTir);
       }
     }
     const cible = this.trouverCible(entites);
@@ -68,6 +71,7 @@ export default class Tireur extends Entite {
     this.angle = Math.atan2(cible.y - this.y, cible.x - this.x);
     if (this.recharge === 0 && this.peutTirer) {
       this.tirer(cible, entites);
+      Son.jouer(this.sonTir);
       this.recharge = this.cadenceEffective;
       this.apresTir();
     }

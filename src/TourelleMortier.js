@@ -13,6 +13,7 @@ export default class TourelleMortier extends Tourelle {
     this.prixZone = 700;
     this.chaleurParTir = 32;
     this.capacite = 'Grappe : zone x1,8';
+    this.sonTir = 'mortier';
   }
 
   creerProjectile(cible) {

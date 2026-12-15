@@ -16,6 +16,7 @@ export default class TourelleFoudre extends Tourelle {
     this.rayonAnneau = 265;
     this.prixZone = 1500;
     this.capacite = 'Chaîne : 6 cibles';
+    this.sonTir = 'foudre';
   }
 
   get rebonds() {

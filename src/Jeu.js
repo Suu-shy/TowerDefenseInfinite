@@ -1,4 +1,5 @@
 import Base from './Base.js';
+import Nexus from './Nexus.js';
 import Tireur from './Tourelle_base.js';
 import Tourelle from './Tourelle.js';
 import { MONDES } from './Mondes.js';
@@ -9,8 +10,12 @@ import Vagues from './Vagues.js';
 import Interface, { VITESSES } from './Interface.js';
 import Surcharge from './Surcharge.js';
 import Particule from './Particule.js';
+import Son from './Son.js';
+import Decor from './Decor.js';
+import Qualite from './Qualite.js';
+import { AMELIORATIONS, BRANCHES, PAR_ID } from './AmeliorationsNexus.js';
 
-const ETATS = ['NAVIGATION', 'CONSTRUCTION', 'PAUSE', 'GAME_OVER', 'VICTOIRE'];
+const ETATS = ['INTRO', 'NAVIGATION', 'CONSTRUCTION', 'PAUSE', 'GAME_OVER', 'VICTOIRE'];
 const ZOOM_MIN = 0.3; // dézoom maximum
 const ZOOM_MAX = 2;
 const PAS_ZOOM = 1.15;
@@ -18,7 +23,7 @@ const BUDGET_MS = 30; // à x5 / x10, on arrête de simuler si l'image prend tro
 const TAILLE_REFERENCE = 900; // le monde est dessiné à l'échelle min(largeur, hauteur) / 900
 const HAUSSE_PRIX = 1.08; // chaque tourelle d'un type rend la suivante du même type 8 % plus chère
 
-const TOUCHES_SURCHARGE = ['q', 'w', 'e', 'r', 'z']; // une touche par type (même ordre que le catalogue)
+const TOUCHES_SURCHARGE = ['q', 'w', 'e', 'r', 'z', 'i', 'o', 'j']; // une touche par type (même ordre que le catalogue)
 const CLE_RECORD = 'defendsLaBaseRecord'; // + numéro du monde (le Monde 1 garde l'ancienne clé)
 
 function cleRecord(monde) {
@@ -43,19 +48,26 @@ export default class Jeu {
   #zoom = 1; // [POO] Zoom de la caméra (purement visuel : le gameplay ne change pas)
   #argentInfini = false; // touche de test A
   #tueurInstantane = false; // touche de test K
+  #vagueAnnoncee = 0; // dernière vague annoncée par un son
 
-  constructor(monde = 1) {
-    this.monde = monde; // numéro du monde (1 ou 2) : décide tourelles, ennemis, vagues et décor
+  // `intro` : affiche l'écran d'introduction du monde (désactivé quand on rejoue avec R)
+  constructor(monde = 1, intro = true) {
+    this.monde = monde; // numéro du monde (1, 2, 3 ou 4 = Mode Infini) : décide tourelles, ennemis, vagues et décor
     this.config = MONDES[monde];
-    this.#etat = 'NAVIGATION';
+    this.decor = new Decor(this.config.decor);
+    this.#etat = intro && this.config.intro ? 'INTRO' : 'NAVIGATION';
     this.#argent = this.config.argentDepart;
     this.#vitesse = 1;
-    this.base = new Base(0, 0);
+    this.base = this.config.nexus ? new Nexus(0, 0) : new Base(0, 0); // Monde 3 : la base est le Nexus
     this.entites = [this.base]; // UN SEUL tableau pour toute la population
     this.vagues = new Vagues(this.config.vagues);
     this.ui = new Interface();
+    this.ui.modeNexus = Boolean(this.config.nexus); // Monde 3 : panneau d'améliorations à la place des cartes de tourelles
     // Un exemplaire de chaque tourelle : sert de modèle (prix, stats) et de tourelle fantôme
     this.catalogue = this.config.tourelles();
+    this.ui.sansConstruction = this.catalogue.length === 0; // Monde 3 : ni cartes ni mode construction
+    this.ui.panneauNexusGauche = this.catalogue.length > 0 && Boolean(this.config.nexus); // Mode Infini : panneau du Nexus à gauche, les cartes occupent le bas
+    this.ui.nbCartes = Math.max(1, this.catalogue.length);
     this.indexModele = 0;
     this.surcharges = this.catalogue.map(() => new Surcharge()); // une Overcharge par type
     this.zones = this.catalogue.map((m) => m.prixZone === 0); // zone débloquée ? (certaines sont à acheter)
@@ -68,6 +80,11 @@ export default class Jeu {
 
   get etat() {
     return this.#etat;
+  }
+
+  // Nom court du monde suivant (« Monde 2 », « Mode Infini »...) pour l'écran de victoire
+  get nomMondeSuivant() {
+    return MONDES[this.monde + 1]?.nomCourt ?? 'Monde ' + (this.monde + 1);
   }
 
   get estDernierMonde() {
@@ -239,6 +256,7 @@ export default class Jeu {
 
   // ---------- Entrées ----------
   basculerMode() {
+    if (this.catalogue.length === 0) return; // Monde 3 : pas de construction, tout passe par le panneau du Nexus
     this.etat = this.etat === 'CONSTRUCTION' ? 'NAVIGATION' : 'CONSTRUCTION';
   }
 
@@ -257,11 +275,16 @@ export default class Jeu {
 
   // Nouvelle zone (anneau) autour de la base : débloque un nouveau type de tourelle
   #acheterZone(index) {
-    if (!this.depenser(this.catalogue[index].prixZone)) return false;
+    if (!this.depenser(this.catalogue[index].prixZone)) {
+      Son.jouer('refus');
+      return false;
+    }
     this.zones[index] = true;
+    Son.jouer('zone');
     const rayon = this.catalogue[index].rayonAnneau;
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2;
+    const nbParticules = Qualite.particules(60);
+    for (let i = 0; i < nbParticules; i++) {
+      const a = (i / nbParticules) * Math.PI * 2;
       this.entites.push(new Particule(Math.cos(a) * rayon, Math.sin(a) * rayon, Math.cos(a) * 2, Math.sin(a) * 2, 40, this.catalogue[index].couleur));
     }
     return true;
@@ -272,18 +295,32 @@ export default class Jeu {
     if (this.etat !== 'NAVIGATION' && this.etat !== 'CONSTRUCTION') return;
     this.#etatAvantPause = this.etat;
     this.etat = 'PAUSE';
+    Son.jouer('pause');
   }
 
   reprendre() {
-    if (this.etat === 'PAUSE') this.etat = this.#etatAvantPause;
+    if (this.etat !== 'PAUSE') return;
+    this.etat = this.#etatAvantPause;
+    Son.jouer('reprise');
   }
 
   // x1 -> x2 -> x3 -> x1
   changerVitesse() {
     this.vitesse = VITESSES[(VITESSES.indexOf(this.#vitesse) + 1) % VITESSES.length];
+    Son.jouer('clic');
+  }
+
+  // Écran d'introduction : n'importe quelle touche (ou clic) lance la partie
+  #fermerIntro() {
+    this.etat = 'NAVIGATION';
+    Son.jouer('clic');
   }
 
   appuyerTouche(touche) {
+    if (this.etat === 'INTRO') {
+      if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(touche)) this.#fermerIntro();
+      return;
+    }
     const minuscule = touche.toLowerCase();
     if (touche === '-') this.zoomer(1 / PAS_ZOOM);
     else if (touche === '+' || touche === '=') this.zoomer(PAS_ZOOM);
@@ -294,9 +331,17 @@ export default class Jeu {
       return;
     }
     if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
+    if (this.config.nexus) {
+      const sansTourelles = this.catalogue.length === 0; // Monde 3 (Mode Infini : les chiffres servent aux tourelles)
+      if (minuscule === this.config.toucheNexus) this.base.activerSurcharge();
+      else if (minuscule === 'c') this.ui.ongletNexus = (this.ui.ongletNexus + 1) % BRANCHES.length;
+      else if (minuscule === 'u' && (sansTourelles || this.etat === 'NAVIGATION')) this.#nexusToutAcheter();
+      else if (sansTourelles && touche >= '1' && touche <= String(BRANCHES.length)) this.ui.ongletNexus = Number(touche) - 1;
+    }
     const indexSurcharge = TOUCHES_SURCHARGE.indexOf(minuscule);
     if (indexSurcharge !== -1) this.surcharger(indexSurcharge);
     if (minuscule === 'h') this.ui.afficherAide = !this.ui.afficherAide;
+    if (minuscule === 'd') this.ui.afficherDebug = !this.ui.afficherDebug;
     if (minuscule === 'x') {
       for (let i = 0; i < this.catalogue.length; i++) this.surcharger(i); // X : toutes les Overcharge prêtes d'un coup
     }
@@ -317,6 +362,10 @@ export default class Jeu {
   }
 
   cliquer() {
+    if (this.etat === 'INTRO') {
+      this.#fermerIntro();
+      return;
+    }
     if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE') return;
     if (this.etat === 'PAUSE') {
       this.reprendre(); // n'importe quel clic relance la partie
@@ -324,6 +373,15 @@ export default class Jeu {
     }
     if (this.ui.boutonPauseSurvole()) {
       this.mettreEnPause();
+      return;
+    }
+    const nexus = this.ui.nexusSurvole();
+    if (nexus !== null) {
+      if (nexus.type === 'onglet') {
+        this.ui.ongletNexus = nexus.index;
+        Son.jouer('clic');
+      } else if (nexus.type === 'amelioration') this.acheterNexus(nexus.id);
+      else if (nexus.type === 'surcharge') this.base.activerSurcharge();
       return;
     }
     const surcharge = this.ui.surchargeSurvolee(this.catalogue.length);
@@ -336,7 +394,17 @@ export default class Jeu {
       this.selectionnerModele(carte);
       return;
     }
+    if (this.ui.boutonQualiteSurvole()) {
+      Qualite.cycler();
+      Son.jouer('clic');
+      return;
+    }
+    if (this.ui.boutonSonSurvole()) {
+      Son.basculerMuet();
+      return;
+    }
     const bouton = this.ui.zoomSurvole();
+    if (bouton !== null) Son.jouer('clic');
     if (bouton === 'moins') this.zoomer(1 / PAS_ZOOM);
     else if (bouton === 'plus') this.zoomer(PAS_ZOOM);
     else if (bouton === 'reset') this.zoom = 1;
@@ -344,10 +412,12 @@ export default class Jeu {
     const vitesse = this.ui.vitesseSurvolee();
     if (vitesse !== 0) {
       this.vitesse = vitesse;
+      Son.jouer('clic');
       return;
     }
     if (this.ui.boutonModeSurvole()) {
       this.basculerMode();
+      Son.jouer('clic');
       return;
     }
     if (this.etat !== 'CONSTRUCTION') return;
@@ -357,9 +427,46 @@ export default class Jeu {
     else if (survole === null) this.#poserTourelle();
   }
 
+  // Monde 3 : achète le niveau suivant d'une amélioration du Nexus (renvoie true si l'achat a eu lieu)
+  acheterNexus(id) {
+    if (!this.config.nexus || !this.base.peutAcheter(id)) {
+      Son.jouer('refus');
+      return false;
+    }
+    if (!this.depenser(this.base.prix(id))) {
+      Son.jouer('refus');
+      return false;
+    }
+    this.base.acheter(id);
+    Son.jouer('nexusAchat');
+    const nb = Qualite.particules(16);
+    const couleur = BRANCHES[PAR_ID[id].branche].couleur;
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2;
+      this.entites.push(new Particule(this.base.x + Math.cos(a) * 40, this.base.y + Math.sin(a) * 40, Math.cos(a) * 1.6, Math.sin(a) * 1.6, 28, couleur));
+    }
+    return true;
+  }
+
+  // Monde 3 (touche U) : achète les améliorations disponibles, la moins chère d'abord, tant que l'argent suffit
+  #nexusToutAcheter() {
+    for (let securite = 0; securite < 200; securite++) {
+      let choix = null;
+      let prix = Infinity;
+      for (const a of AMELIORATIONS) {
+        if (!this.base.peutAcheter(a.id) || this.base.prix(a.id) >= prix) continue;
+        prix = this.base.prix(a.id);
+        choix = a.id;
+      }
+      if (choix === null || !this.acheterNexus(choix)) return;
+    }
+  }
+
   // Overcharge : possible seulement quand TOUS les emplacements du type sont occupés
   surcharger(indexType) {
-    if (indexType < this.catalogue.length && this.estComplet(indexType)) this.surcharges[indexType].activer();
+    if (indexType >= this.catalogue.length || !this.estComplet(indexType)) return;
+    if (this.surcharges[indexType].prete) Son.jouer('surcharge');
+    this.surcharges[indexType].activer();
   }
 
   #ameliorer(tourelle) {
@@ -367,27 +474,44 @@ export default class Jeu {
       this.#promouvoir(tourelle);
       return;
     }
-    if (!this.depenser(tourelle.prixAmelioration)) return;
+    if (!this.depenser(tourelle.prixAmelioration)) {
+      Son.jouer('refus');
+      return;
+    }
     tourelle.ameliorer();
+    Son.jouer('ameliorer');
   }
 
   // Tourelle au max : si tout son type est au max, on peut en choisir UNE pour la passer élite (niveau 6)
   #promouvoir(tourelle) {
     if (!tourelle.peutEtrePromue || !this.eliteDisponible(tourelle.indexType)) return;
-    if (!this.depenser(tourelle.prixElite)) return;
+    if (!this.depenser(tourelle.prixElite)) {
+      Son.jouer('refus');
+      return;
+    }
+    Son.jouer('elite');
     tourelle.promouvoir();
     this.elites[tourelle.indexType] = true;
   }
 
   #ameliorerBase() {
-    if (this.base.estAuMax || !this.depenser(this.base.prixAmelioration)) return;
+    if (this.base.estAuMax) return;
+    if (!this.depenser(this.base.prixAmelioration)) {
+      Son.jouer('refus');
+      return;
+    }
     this.base.ameliorer();
+    Son.jouer('ameliorer');
   }
 
   // La tourelle choisie se pose sur un emplacement libre de SON anneau
   #poserTourelle() {
     const emplacement = this.#emplacementSurvole();
-    if (emplacement === null || !this.depenser(this.prixTourelle(this.indexModele))) return;
+    if (emplacement === null) return;
+    if (!this.depenser(this.prixTourelle(this.indexModele))) {
+      Son.jouer('refus');
+      return;
+    }
     this.#creerTourelle(emplacement);
   }
 
@@ -398,6 +522,7 @@ export default class Jeu {
     tourelle.indexType = this.indexModele; // sert à retrouver l'Overcharge de son type
     this.entites.push(tourelle);
     emplacement.occuper();
+    Son.jouer('poser');
   }
 
   // Achats groupés : améliore toujours la moins chère d'abord (les niveaux restent équilibrés) tant que l'argent suffit.
@@ -420,6 +545,7 @@ export default class Jeu {
       }
       if (choix === null || !this.depenser(prix)) return;
       choix.ameliorer();
+      Son.jouer('ameliorer');
     }
   }
 
@@ -470,7 +596,8 @@ export default class Jeu {
   }
 
   #etape() {
-    if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
+    if (this.etat === 'INTRO' || this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
+    this.#sonVague();
     this.#faireApparaitre();
     for (const surcharge of this.surcharges) surcharge.mettreAJour();
     for (const entite of this.entites) {
@@ -484,11 +611,21 @@ export default class Jeu {
     this.#bonusFinDeVague();
     if (this.base.estMort) {
       this.etat = 'GAME_OVER';
+      Son.jouer('gameOver');
       this.#enregistrerRecord();
     } else if (this.vagues.estVagueFinale && this.ennemisRestants === 0) {
       this.etat = 'VICTOIRE'; // dernière vague vidée : le monde est terminé
+      Son.jouer('victoire');
       this.#enregistrerRecord();
     }
+  }
+
+  // Fanfare au début de chaque vague (grave et menaçante pour un boss)
+  #sonVague() {
+    const numero = this.vagues.numero;
+    if (numero === this.#vagueAnnoncee) return;
+    this.#vagueAnnoncee = numero;
+    if (numero > 0) Son.jouer(this.vagues.estVagueBoss ? 'vagueBoss' : 'vague');
   }
 
   // Les vagues décident QUOI faire apparaître ; ici on décide OÙ (hors de l'écran, autour de la base)
@@ -498,16 +635,24 @@ export default class Jeu {
 
     const angle = random(Math.PI * 2);
     const distance = Math.hypot(width, height) / (2 * this.echelleBase) + 40; // hors de l'écran au zoom 1
-    this.entites.push(
-      new TypeEnnemi(
-        this.base.x + Math.cos(angle) * distance,
-        this.base.y + Math.sin(angle) * distance,
-        this.base.x,
-        this.base.y,
-        this.vagues.facteurVie,
-        this.vagues.numero
-      )
+    const ennemi = new TypeEnnemi(
+      this.base.x + Math.cos(angle) * distance,
+      this.base.y + Math.sin(angle) * distance,
+      this.base.x,
+      this.base.y,
+      this.vagues.facteurVie,
+      this.vagues.numero
     );
+    const mutateur = this.vagues.modificateur; // Mode Infini : la vague peut être modifiée
+    if (mutateur !== null) {
+      if (mutateur.vitesse) {
+        ennemi.vx *= mutateur.vitesse;
+        ennemi.vy *= mutateur.vitesse;
+      }
+      if (mutateur.armure) ennemi.armure += mutateur.armure;
+      if (mutateur.argent) ennemi.recompense = Math.round(ennemi.recompense * mutateur.argent);
+    }
+    this.entites.push(ennemi);
   }
 
   // Un ennemi au contact reste collé à la base et la frappe toutes les secondes jusqu'à sa mort
@@ -526,8 +671,9 @@ export default class Jeu {
       const entite = this.entites[i];
       if (!entite.estMort) continue;
       if (entite instanceof Ennemi) {
-        this.gagner(entite.recompense);
-        this.#effetsMort(entite);
+        const gain = Math.round(entite.recompense * (this.base.multRecompense ?? 1)); // Monde 3 : Recycleur
+        this.gagner(gain);
+        this.#effetsMort(entite, gain);
       }
       this.entites.splice(i, 1);
     }
@@ -538,14 +684,16 @@ export default class Jeu {
     const numero = this.vagues.numero;
     if (numero === 0 || numero === this.vagueBonus || this.ennemisRestants > 0) return;
     this.vagueBonus = numero;
-    const bonus = 15 + 3 * numero;
+    const bonus = 15 + 3 * numero + (this.base.bonusVague ?? 0) + (this.base.interets?.(this.argent) ?? 0); // Monde 3 : Prime + Intérêts
     this.gagner(bonus);
+    Son.jouer('vagueFinie');
     this.entites.push(new Particule(this.base.x, this.base.y - 70, 0, -0.5, 80, [255, 215, 80], 'Vague finie +' + bonus + ' $'));
   }
 
   // Étincelles + « +N $ » à l'endroit où l'ennemi est mort
-  #effetsMort(ennemi) {
-    const nombre = 5 + Math.round(ennemi.rayon / 3);
+  #effetsMort(ennemi, gain = ennemi.recompense) {
+    Son.jouer(ennemi.rayon >= 30 ? 'mortBoss' : 'mort');
+    const nombre = Qualite.particules(5 + Math.round(ennemi.rayon / 3));
     for (let i = 0; i < nombre; i++) {
       const angle = Math.random() * Math.PI * 2;
       const vitesse = 1 + Math.random() * 2.5;
@@ -553,8 +701,8 @@ export default class Jeu {
         new Particule(ennemi.x, ennemi.y, Math.cos(angle) * vitesse, Math.sin(angle) * vitesse, 20 + Math.random() * 15, [255, 190, 90])
       );
     }
-    if (ennemi.recompense > 0) {
-      this.entites.push(new Particule(ennemi.x, ennemi.y - ennemi.rayon, 0, -0.8, 45, [255, 215, 80], '+' + ennemi.recompense));
+    if (gain > 0) {
+      this.entites.push(new Particule(ennemi.x, ennemi.y - ennemi.rayon, 0, -0.8, 45, [255, 215, 80], '+' + gain));
     }
   }
 
@@ -574,6 +722,7 @@ export default class Jeu {
     push();
     translate(width / 2, height / 2);
     scale(this.echelle);
+    this.decor.afficher(this.echelle, this.#zoom); // décor sous tout le reste
     const survole = this.#tireurSurvole();
     if (this.etat === 'CONSTRUCTION') this.#afficherAidesConstruction(survole);
     else if (this.etat === 'NAVIGATION' && survole !== null) survole.afficherPortee();

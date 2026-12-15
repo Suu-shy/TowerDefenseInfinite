@@ -10,6 +10,7 @@ export default class Vagues {
   #bossRestants = 0;
   #classeBoss = null;
   #compteur = 0;
+  #mutateur = null; // Mode Infini : modificateur de la vague en cours (ou null)
 
   constructor(profil) {
     this.#profil = profil;
@@ -28,6 +29,11 @@ export default class Vagues {
     return this.#numero === this.#profil.derniere;
   }
 
+  // Mode Infini : { nom, desc, nombre, vie, delai, vitesse, armure, argent } ou null
+  get modificateur() {
+    return this.#mutateur;
+  }
+
   // Ennemis de la vague qui n'ont pas encore été créés
   get restants() {
     return this.#aFaireApparaitre + this.#bossRestants;
@@ -43,12 +49,12 @@ export default class Vagues {
 
   // Multiplicateur de vie des ennemis (sert aussi à leur récompense)
   get facteurVie() {
-    return this.#profil.facteurVie(Math.max(1, this.#numero));
+    return this.#profil.facteurVie(Math.max(1, this.#numero)) * (this.#mutateur?.vie ?? 1);
   }
 
   // Frames entre deux apparitions : de plus en plus serré
   get delaiApparition() {
-    return this.#profil.delai(Math.max(1, this.#numero));
+    return Math.max(8, Math.round(this.#profil.delai(Math.max(1, this.#numero)) * (this.#mutateur?.delai ?? 1)));
   }
 
   // Appelée à chaque frame ; `ennemisSurTerrain` = ennemis encore vivants à l'écran.
@@ -81,6 +87,7 @@ export default class Vagues {
 
   // Test : la prochaine vague lancée sera la vague finale
   preparerVagueFinale() {
+    if (!Number.isFinite(this.#profil.derniere)) return; // Mode Infini : pas de vague finale
     this.abandonnerVague();
     this.#numero = this.#profil.derniere - 1;
     this.#compteur = COMPTE_A_REBOURS - 1;
@@ -89,7 +96,8 @@ export default class Vagues {
   #lancerVague() {
     this.#numero++;
     this.#compteur = 0;
-    this.#aFaireApparaitre = this.#profil.nombre(this.#numero);
+    this.#mutateur = this.#profil.modificateur?.(this.#numero) ?? null;
+    this.#aFaireApparaitre = Math.round(this.#profil.nombre(this.#numero) * (this.#mutateur?.nombre ?? 1));
     const boss = this.#profil.boss(this.#numero);
     this.#bossRestants = boss ? boss.nombre : 0;
     this.#classeBoss = boss ? boss.classe : null;

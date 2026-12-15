@@ -1,6 +1,7 @@
 import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
+import Qualite from './Qualite.js';
 
 const VITESSE = 2.2;
 const PV = 22;
@@ -65,8 +66,9 @@ export default class Soldat extends Entite {
       this.#blessure = DELAI_BLESSURE;
     }
     if (this.estMort) {
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
+      const nb = Qualite.particules(6);
+      for (let i = 0; i < nb; i++) {
+        const a = (i / nb) * Math.PI * 2;
         entites.push(new Particule(this.x, this.y, Math.cos(a) * 1.5, Math.sin(a) * 1.5, 16, [240, 240, 240]));
       }
     }

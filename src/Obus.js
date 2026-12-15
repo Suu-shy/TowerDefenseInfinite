@@ -2,6 +2,8 @@ import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import ZoneDegats from './ZoneDegats.js';
 import Particule from './Particule.js';
+import Son from './Son.js';
+import Qualite from './Qualite.js';
 
 const CHARGE = 24; // frames : la base se charge (lueur)
 const MONTEE = 10; // frames : le laser blanc part vers le ciel
@@ -31,14 +33,16 @@ export default class Obus extends Entite {
 
   // Impact : gros dégâts instantanés dans la zone, onde de choc, puis la zone brûlante reste au sol
   #exploser(entites) {
+    Son.jouer('obusImpact');
     for (const e of entites) {
       if (!(e instanceof Ennemi) || e.estMort) continue;
       if (dist(this.cibleX, this.cibleY, e.x, e.y) <= ZoneDegats.RAYON + e.rayon) {
         e.recevoirDegats(30 + 0.05 * e.pvMax);
       }
     }
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
+    const nb = Qualite.particules(24);
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2;
       entites.push(new Particule(this.cibleX, this.cibleY, Math.cos(a) * 3.5, Math.sin(a) * 3.5, 22, [255, 255, 255]));
     }
     entites.push(new ZoneDegats(this.cibleX, this.cibleY));

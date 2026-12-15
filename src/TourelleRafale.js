@@ -11,6 +11,7 @@ export default class TourelleRafale extends Tourelle {
     this.maximum = 8;
     this.rayonAnneau = 125;
     this.capacite = 'Gel : ralentit de 50 %';
+    this.sonTir = 'rafale';
   }
 
   // Élite : trois canons en éventail
