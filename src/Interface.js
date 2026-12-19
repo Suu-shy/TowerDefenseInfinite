@@ -626,6 +626,9 @@ export default class Interface {
     text('Jeu mis en pause', width / 2, height / 2 - 20 * u);
     textSize(12 * u);
     text('Cliquez n\'importe où pour reprendre', width / 2, height / 2 + 24 * u);
+    fill(190);
+    textSize(10 * u);
+    text('Échap : retour au menu principal', width / 2, height / 2 + 54 * u);
   }
 
   // Coupe un texte en lignes qui tiennent dans `largeurMax` (la taille du texte doit être réglée avant)
@@ -707,6 +710,8 @@ export default class Interface {
     text('Appuie sur R pour rejouer', width / 2, height / 2 + 54 * u);
     fill(jeu.nouveauRecord ? color(255, 215, 80) : 190);
     text(jeu.nouveauRecord ? 'NOUVEAU RECORD !' : 'Record : vague ' + jeu.record, width / 2, height / 2 + 88 * u);
+    fill(190);
+    text('Échap : menu principal', width / 2, height / 2 + 122 * u);
   }
 
   // Fin d'un monde : la dernière vague est vidée
@@ -718,15 +723,21 @@ export default class Interface {
     fill(255, 215, 80);
     textAlign(CENTER, CENTER);
     textSize(30 * u);
-    text(jeu.estDernierMonde ? 'VICTOIRE FINALE !' : 'MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u);
+    text(jeu.estFinHistoire ? 'HISTOIRE TERMINÉE !' : 'MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u);
     fill(255);
     textSize(12 * u);
     text(jeu.config.victoire, width / 2, height / 2 - 24 * u);
     text('Base : ' + Math.ceil(jeu.base.pv) + ' / ' + jeu.base.pvMax + ' PV', width / 2, height / 2 + 8 * u);
     textSize(14 * u);
     fill(120, 230, 150);
-    text(jeu.estDernierMonde ? 'ENTRÉE : recommencer au Monde 1' : 'ENTRÉE : passer au ' + jeu.nomMondeSuivant, width / 2, height / 2 + 56 * u);
+    text(jeu.estFinHistoire ? 'ENTRÉE : retour au menu' : 'ENTRÉE : passer au ' + jeu.nomMondeSuivant, width / 2, height / 2 + 56 * u);
+    if (jeu.estFinHistoire) {
+      fill(255, 215, 80);
+      textSize(12 * u);
+      text('Les modes Infini et Roguelike sont débloqués !', width / 2, height / 2 + 86 * u);
+    }
     fill(190);
-    text('R : rejouer ce monde', width / 2, height / 2 + 90 * u);
+    textSize(14 * u);
+    text('R : rejouer ce monde   |   Échap : menu', width / 2, height / 2 + (jeu.estFinHistoire ? 122 : 90) * u);
   }
 }

@@ -13,6 +13,7 @@ import Particule from './Particule.js';
 import Son from './Son.js';
 import Decor from './Decor.js';
 import Qualite from './Qualite.js';
+import Progression, { DERNIER_MONDE_HISTOIRE } from './Progression.js';
 import { AMELIORATIONS, BRANCHES, PAR_ID } from './AmeliorationsNexus.js';
 
 const ETATS = ['INTRO', 'NAVIGATION', 'CONSTRUCTION', 'PAUSE', 'GAME_OVER', 'VICTOIRE'];
@@ -54,6 +55,7 @@ export default class Jeu {
   constructor(monde = 1, intro = true) {
     this.monde = monde; // numéro du monde (1, 2, 3 ou 4 = Mode Infini) : décide tourelles, ennemis, vagues et décor
     this.config = MONDES[monde];
+    Progression.atteindreMonde(monde); // mode Histoire : on retient le monde le plus loin atteint
     this.decor = new Decor(this.config.decor);
     this.#etat = intro && this.config.intro ? 'INTRO' : 'NAVIGATION';
     this.#argent = this.config.argentDepart;
@@ -85,6 +87,11 @@ export default class Jeu {
   // Nom court du monde suivant (« Monde 2 », « Mode Infini »...) pour l'écran de victoire
   get nomMondeSuivant() {
     return MONDES[this.monde + 1]?.nomCourt ?? 'Monde ' + (this.monde + 1);
+  }
+
+  // Dernier monde de l'Histoire : le finir débloque les autres modes
+  get estFinHistoire() {
+    return this.monde === DERNIER_MONDE_HISTOIRE;
   }
 
   get estDernierMonde() {
@@ -615,6 +622,7 @@ export default class Jeu {
       this.#enregistrerRecord();
     } else if (this.vagues.estVagueFinale && this.ennemisRestants === 0) {
       this.etat = 'VICTOIRE'; // dernière vague vidée : le monde est terminé
+      Progression.victoireMonde(this.monde); // sauvegarde ; finir l'Histoire débloque les autres modes
       Son.jouer('victoire');
       this.#enregistrerRecord();
     }

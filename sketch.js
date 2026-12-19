@@ -1,6 +1,8 @@
 import Jeu from './src/Jeu.js';
 import Son from './src/Son.js';
 import Qualite from './src/Qualite.js';
+import Menu from './src/Menu.js';
+import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI } from './src/Progression.js';
 
 // Police pixel Google Fonts, chargée avant le premier affichage (3 s max ; sans connexion : police par défaut)
 const lienPolice = document.createElement('link');
@@ -31,23 +33,46 @@ function appliquerQualite() {
 Qualite.surChangement = appliquerQualite;
 appliquerQualite();
 
-let jeu = new Jeu();
+// Écran actif : le menu principal (jeu === null) ou une partie en cours
+let jeu = null;
+let menu = null;
+
+function afficherMenu() {
+  jeu = null;
+  menu = new Menu(lancerMode);
+}
+
+function lancerMode(mode) {
+  if (mode === 'histoire') jeu = new Jeu(Progression.mondeReprise);
+  else if (mode === 'infini') jeu = new Jeu(MONDE_INFINI);
+  // 'roguelike' : à brancher ici quand le mode existera
+}
+
+afficherMenu();
 let dernierImage = performance.now();
 
 // Molette : dézoom (vers le bas) / zoom (vers le haut)
-window.addEventListener('wheel', (e) => jeu.zoomer(e.deltaY > 0 ? 1 / 1.1 : 1.1), { passive: true });
+window.addEventListener('wheel', (e) => jeu?.zoomer(e.deltaY > 0 ? 1 / 1.1 : 1.1), { passive: true });
 
 window.addEventListener('resize', () => resizeCanvas(window.innerWidth, window.innerHeight));
 
 q5.draw = function () {
   const maintenant = performance.now();
-  Qualite.mesurer(maintenant - dernierImage, jeu.vitesse === 1 && document.visibilityState === 'visible'); // mode AUTO
+  Qualite.mesurer(maintenant - dernierImage, (jeu ? jeu.vitesse === 1 : true) && document.visibilityState === 'visible'); // mode AUTO
   dernierImage = maintenant;
+  if (jeu === null) {
+    menu.afficher();
+    return;
+  }
   jeu.mettreAJour();
   jeu.afficher();
 };
 
 q5.mousePressed = function () {
+  if (jeu === null) {
+    menu.cliquer();
+    return;
+  }
   jeu.cliquer();
 };
 
@@ -60,6 +85,16 @@ q5.keyPressed = function () {
     Son.basculerMuet(); // M : son activé / coupé, quel que soit l'état du jeu
     return;
   }
+  if (jeu === null) {
+    menu.appuyerTouche(key);
+    return;
+  }
+  if (key === 'Escape') {
+    // En jeu : Échap met en pause ; depuis la pause, l'intro ou une fin de partie, il ramène au menu
+    if (jeu.etat === 'NAVIGATION' || jeu.etat === 'CONSTRUCTION') jeu.mettreEnPause();
+    else afficherMenu();
+    return;
+  }
   if (key.toLowerCase() === 'l') {
     jeu = new Jeu(jeu.estDernierMonde ? 1 : jeu.monde + 1); // L : saute au monde suivant (test / admin)
     return;
@@ -69,7 +104,11 @@ q5.keyPressed = function () {
     return;
   }
   if (jeu.etat === 'VICTOIRE') {
-    if (key === 'Enter') jeu = new Jeu(jeu.estDernierMonde ? 1 : jeu.monde + 1); // monde suivant (ou retour au Monde 1 après le dernier)
+    if (key === 'Enter') {
+      // monde suivant de l'Histoire ; après le dernier, retour au menu (les autres modes sont débloqués)
+      if (jeu.monde < DERNIER_MONDE_HISTOIRE) jeu = new Jeu(jeu.monde + 1);
+      else afficherMenu();
+    }
     else if (key.toLowerCase() === 'r') jeu = new Jeu(jeu.monde, false);
     return;
   }
