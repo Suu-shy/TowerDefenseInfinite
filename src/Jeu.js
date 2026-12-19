@@ -43,6 +43,8 @@ function lireRecord(monde) {
 // Le monde a la base pour origine (0, 0) : le jeu s'adapte à toutes les tailles d'écran.
 export default class Jeu {
   #etat; // [POO] État courant de la FSM (un seul à la fois)
+  surRecommencer = () => {}; // branchés par sketch.js : menu pause
+  surQuitter = () => {};
   #etatAvantPause = 'NAVIGATION'; // état à retrouver à la reprise
   #argent; // [POO] Argent privé
   #vitesse; // [POO] Vitesse d'exécution (x1, x2, x3, x5, x10), modifiable uniquement via le setter
@@ -300,6 +302,8 @@ export default class Jeu {
   // PAUSE <-> état précédent (NAVIGATION ou CONSTRUCTION)
   mettreEnPause() {
     if (this.etat !== 'NAVIGATION' && this.etat !== 'CONSTRUCTION') return;
+    this.ui.selectionPause = 0;
+    this.ui.confirmationPause = -1;
     this.#etatAvantPause = this.etat;
     this.etat = 'PAUSE';
     Son.jouer('pause');
@@ -309,6 +313,24 @@ export default class Jeu {
     if (this.etat !== 'PAUSE') return;
     this.etat = this.#etatAvantPause;
     Son.jouer('reprise');
+  }
+
+  // Menu pause : recommencer et quitter demandent un second clic de confirmation
+  #activerBoutonPause(i) {
+    const id = this.ui.boutonsPause[i].id;
+    this.ui.selectionPause = i;
+    if ((id === 'recommencer' || id === 'menu') && this.ui.confirmationPause !== i) {
+      this.ui.confirmationPause = i;
+      Son.jouer('clic');
+      return;
+    }
+    this.ui.confirmationPause = -1;
+    Son.jouer('clic');
+    if (id === 'reprendre') this.reprendre();
+    else if (id === 'recommencer') this.surRecommencer();
+    else if (id === 'son') Son.basculerMuet();
+    else if (id === 'qualite') Qualite.cycler();
+    else if (id === 'menu') this.surQuitter();
   }
 
   // x1 -> x2 -> x3 -> x1
@@ -333,8 +355,17 @@ export default class Jeu {
     else if (touche === '+' || touche === '=') this.zoomer(PAS_ZOOM);
     else if (touche === '0') this.zoom = 1;
     if (minuscule === 'p') {
+      this.ui.confirmationPause = -1;
       if (this.etat === 'PAUSE') this.reprendre();
       else this.mettreEnPause();
+      return;
+    }
+    if (this.etat === 'PAUSE') {
+      const n = this.ui.boutonsPause.length;
+      if (touche === 'ArrowDown') this.ui.selectionPause = (this.ui.selectionPause + 1) % n;
+      else if (touche === 'ArrowUp') this.ui.selectionPause = (this.ui.selectionPause + n - 1) % n;
+      else if (touche === 'Enter' || touche === ' ') this.#activerBoutonPause(this.ui.selectionPause);
+      if (touche === 'ArrowDown' || touche === 'ArrowUp') this.ui.confirmationPause = -1;
       return;
     }
     if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE' || this.etat === 'PAUSE') return;
@@ -375,7 +406,8 @@ export default class Jeu {
     }
     if (this.etat === 'GAME_OVER' || this.etat === 'VICTOIRE') return;
     if (this.etat === 'PAUSE') {
-      this.reprendre(); // n'importe quel clic relance la partie
+      const i = this.ui.pauseSurvole();
+      if (i !== -1) this.#activerBoutonPause(i); // clic hors des boutons : rien
       return;
     }
     if (this.ui.boutonPauseSurvole()) {

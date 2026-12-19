@@ -42,9 +42,17 @@ function afficherMenu() {
   menu = new Menu(lancerMode);
 }
 
+// Crée une partie et branche les actions du menu pause (recommencer / menu principal)
+function nouveauJeu(monde, intro = true) {
+  const partie = new Jeu(monde, intro);
+  partie.surRecommencer = () => (jeu = nouveauJeu(monde, false));
+  partie.surQuitter = afficherMenu;
+  return partie;
+}
+
 function lancerMode(mode) {
-  if (mode === 'histoire') jeu = new Jeu(Progression.mondeReprise);
-  else if (mode === 'infini') jeu = new Jeu(MONDE_INFINI);
+  if (mode === 'histoire') jeu = nouveauJeu(Progression.mondeReprise);
+  else if (mode === 'infini') jeu = nouveauJeu(MONDE_INFINI);
   // 'roguelike' : à brancher ici quand le mode existera
 }
 
@@ -90,26 +98,27 @@ q5.keyPressed = function () {
     return;
   }
   if (key === 'Escape') {
-    // En jeu : Échap met en pause ; depuis la pause, l'intro ou une fin de partie, il ramène au menu
+    // En jeu : Échap met en pause ; en pause il reprend ; depuis l'intro ou une fin de partie, il ramène au menu
     if (jeu.etat === 'NAVIGATION' || jeu.etat === 'CONSTRUCTION') jeu.mettreEnPause();
+    else if (jeu.etat === 'PAUSE') jeu.reprendre();
     else afficherMenu();
     return;
   }
   if (key.toLowerCase() === 'l') {
-    jeu = new Jeu(jeu.estDernierMonde ? 1 : jeu.monde + 1); // L : saute au monde suivant (test / admin)
+    jeu = nouveauJeu(jeu.estDernierMonde ? 1 : jeu.monde + 1); // L : saute au monde suivant (test / admin)
     return;
   }
   if (jeu.etat === 'GAME_OVER' && key.toLowerCase() === 'r') {
-    jeu = new Jeu(jeu.monde, false); // on rejoue le monde en cours (sans réafficher l'introduction)
+    jeu = nouveauJeu(jeu.monde, false); // on rejoue le monde en cours (sans réafficher l'introduction)
     return;
   }
   if (jeu.etat === 'VICTOIRE') {
     if (key === 'Enter') {
       // monde suivant de l'Histoire ; après le dernier, retour au menu (les autres modes sont débloqués)
-      if (jeu.monde < DERNIER_MONDE_HISTOIRE) jeu = new Jeu(jeu.monde + 1);
+      if (jeu.monde < DERNIER_MONDE_HISTOIRE) jeu = nouveauJeu(jeu.monde + 1);
       else afficherMenu();
     }
-    else if (key.toLowerCase() === 'r') jeu = new Jeu(jeu.monde, false);
+    else if (key.toLowerCase() === 'r') jeu = nouveauJeu(jeu.monde, false);
     return;
   }
   jeu.appuyerTouche(key);

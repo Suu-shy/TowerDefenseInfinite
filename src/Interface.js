@@ -31,6 +31,8 @@ export default class Interface {
   sansConstruction = false; // Monde 3 : ni cartes de tourelles ni mode construction
   panneauNexusGauche = false; // Mode Infini : panneau du Nexus à gauche (les cartes occupent le bas)
   nbCartes = 5; // nombre de types de tourelles : les cartes se rétrécissent si l'écran est étroit
+  selectionPause = 0; // bouton du menu pause surligné (clavier / survol)
+  confirmationPause = -1; // bouton destructif en attente d'un second clic (-1 : aucun)
   afficherDebug = true; // touche D : panneau debug / admin (séparé de l'aide)
   // Taille de l'interface : suit la fenêtre, avec des bornes pour rester lisible
   get echelle() {
@@ -614,21 +616,71 @@ export default class Interface {
     }
   }
 
-  // Voile noir à 15 % d'opacité sur tout l'écran
+  // ---------- Menu pause ----------
+  // Boutons du menu pause (id, libellé) ; recommencer et quitter demandent une confirmation
+  get boutonsPause() {
+    return [
+      { id: 'reprendre', libelle: 'REPRENDRE' },
+      { id: 'recommencer', libelle: this.confirmationPause === 1 ? 'CONFIRMER ?' : 'RECOMMENCER' },
+      { id: 'son', libelle: Son.muet ? 'SON : COUPÉ' : 'SON : ACTIVÉ' },
+      { id: 'qualite', libelle: Qualite.libelle.toUpperCase() },
+      { id: 'menu', libelle: this.confirmationPause === 4 ? 'CONFIRMER ?' : 'MENU PRINCIPAL' },
+    ];
+  }
+
+  // Rectangle du bouton i du menu pause
+  #rectBoutonPause(i) {
+    const u = this.echelle;
+    const l = 340 * u;
+    const h = 40 * u;
+    const ecart = 12 * u;
+    const total = this.boutonsPause.length * h + (this.boutonsPause.length - 1) * ecart;
+    const y0 = height / 2 - total / 2 + 36 * u;
+    return { x: width / 2 - l / 2, y: y0 + i * (h + ecart), w: l, h };
+  }
+
+  // Index du bouton du menu pause sous la souris (-1 si aucun)
+  pauseSurvole() {
+    for (let i = 0; i < this.boutonsPause.length; i++) {
+      const r = this.#rectBoutonPause(i);
+      if (this.#sourisDans(r.x, r.y, r.w, r.h)) return i;
+    }
+    return -1;
+  }
+
   #afficherPause() {
     const u = this.echelle;
     noStroke();
-    fill(0, 0, 0, 38);
+    fill(0, 0, 0, 150);
     rect(0, 0, width, height);
-    fill(255);
+    fill(255, 215, 80);
     textAlign(CENTER, CENTER);
     textSize(28 * u);
-    text('Jeu mis en pause', width / 2, height / 2 - 20 * u);
-    textSize(12 * u);
-    text('Cliquez n\'importe où pour reprendre', width / 2, height / 2 + 24 * u);
-    fill(190);
-    textSize(10 * u);
-    text('Échap : retour au menu principal', width / 2, height / 2 + 54 * u);
+    const r0 = this.#rectBoutonPause(0);
+    text('PAUSE', width / 2, r0.y - 52 * u);
+
+    const survole = this.pauseSurvole();
+    if (survole !== -1 && (pmouseX !== mouseX || pmouseY !== mouseY)) this.selectionPause = survole; // la souris prend la main
+    this.boutonsPause.forEach((bouton, i) => {
+      const r = this.#rectBoutonPause(i);
+      const choisi = i === this.selectionPause;
+      const alerte = this.confirmationPause === i;
+      noStroke();
+      fill(...(alerte ? [120, 50, 50] : choisi ? [72, 76, 90] : GRIS_PANNEAU));
+      rect(r.x, r.y, r.w, r.h);
+      noFill();
+      stroke(...(alerte ? [255, 120, 110] : choisi ? [255, 215, 80] : [90, 92, 96]));
+      strokeWeight((choisi ? 3 : 1.5) * u);
+      rect(r.x, r.y, r.w, r.h);
+      noStroke();
+      fill(alerte ? color(255, 160, 150) : choisi ? color(255, 215, 80) : 225);
+      textSize(12 * u);
+      text(bouton.libelle, r.x + r.w / 2, r.y + r.h / 2 + 1);
+    });
+    const dernier = this.#rectBoutonPause(this.boutonsPause.length - 1);
+    fill(255, 255, 255, 140);
+    textSize(9 * u);
+    text('Échap ou P : reprendre   |   Flèches + Entrée', width / 2, dernier.y + dernier.h + 30 * u);
   }
 
   // Coupe un texte en lignes qui tiennent dans `largeurMax` (la taille du texte doit être réglée avant)
@@ -716,6 +768,10 @@ export default class Interface {
 
   // Fin d'un monde : la dernière vague est vidée
   #afficherVictoire(jeu) {
+    if (jeu.estFinHistoire) {
+      this.#afficherFelicitations(jeu);
+      return;
+    }
     const u = this.echelle;
     noStroke();
     fill(0, 0, 0, 170);
@@ -723,21 +779,62 @@ export default class Interface {
     fill(255, 215, 80);
     textAlign(CENTER, CENTER);
     textSize(30 * u);
-    text(jeu.estFinHistoire ? 'HISTOIRE TERMINÉE !' : 'MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u);
+    text('MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u);
     fill(255);
     textSize(12 * u);
     text(jeu.config.victoire, width / 2, height / 2 - 24 * u);
     text('Base : ' + Math.ceil(jeu.base.pv) + ' / ' + jeu.base.pvMax + ' PV', width / 2, height / 2 + 8 * u);
     textSize(14 * u);
     fill(120, 230, 150);
-    text(jeu.estFinHistoire ? 'ENTRÉE : retour au menu' : 'ENTRÉE : passer au ' + jeu.nomMondeSuivant, width / 2, height / 2 + 56 * u);
-    if (jeu.estFinHistoire) {
-      fill(255, 215, 80);
-      textSize(12 * u);
-      text('Les modes Infini et Roguelike sont débloqués !', width / 2, height / 2 + 86 * u);
-    }
+    text('ENTRÉE : passer au ' + jeu.nomMondeSuivant, width / 2, height / 2 + 56 * u);
     fill(190);
+    text('R : rejouer ce monde   |   Échap : menu', width / 2, height / 2 + 90 * u);
+  }
+
+  // Fin du mode Histoire : écran de félicitations avec confettis
+  #afficherFelicitations(jeu) {
+    const u = this.echelle;
+    noStroke();
+    fill(8, 10, 24, 225);
+    rect(0, 0, width, height);
+
+    if (Qualite.niveau.animations) {
+      const palette = [[255, 215, 80], [120, 230, 150], [190, 140, 255], [255, 150, 90], [110, 200, 255]];
+      for (let i = 0; i < 70; i++) {
+        const vitesse = 1.2 + (i % 4) * 0.6;
+        const x = ((i * 131) % width) + Math.sin(frameCount * 0.03 + i) * 22 * u;
+        const y = (frameCount * vitesse + i * 57) % (height + 40) - 20;
+        fill(...palette[i % palette.length], 200);
+        rect(x, y, 7 * u, 11 * u);
+      }
+    }
+
+    textAlign(CENTER, CENTER);
+    fill(255, 215, 80);
+    textSize(38 * u);
+    text('FÉLICITATIONS !', width / 2, height / 2 - 130 * u);
+    fill(255);
+    textSize(13 * u);
+    text('Tu as terminé le mode Histoire.', width / 2, height / 2 - 78 * u);
+    text('La Plaine, le Volcan et le Nexus sont sauvés.', width / 2, height / 2 - 52 * u);
+    textSize(11 * u);
+    fill(190);
+    text('Base : ' + Math.ceil(jeu.base.pv) + ' / ' + jeu.base.pvMax + ' PV', width / 2, height / 2 - 18 * u);
+
+    fill(120, 230, 150);
     textSize(14 * u);
-    text('R : rejouer ce monde   |   Échap : menu', width / 2, height / 2 + (jeu.estFinHistoire ? 122 : 90) * u);
+    text('NOUVEAUX MODES DÉBLOQUÉS', width / 2, height / 2 + 36 * u);
+    fill(190, 140, 255);
+    textSize(12 * u);
+    text('INFINI : survis le plus longtemps possible', width / 2, height / 2 + 66 * u);
+    fill(255, 150, 90);
+    text('ROGUELIKE : bientôt disponible', width / 2, height / 2 + 90 * u);
+
+    fill(255, 255, 255, 170 + 85 * Math.sin(frameCount * 0.08));
+    textSize(14 * u);
+    text('ENTRÉE : retour au menu', width / 2, height / 2 + 140 * u);
+    fill(190);
+    textSize(10 * u);
+    text('R : rejouer ce monde   |   Échap : menu', width / 2, height / 2 + 170 * u);
   }
 }
