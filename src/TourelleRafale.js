@@ -11,6 +11,7 @@ export default class TourelleRafale extends Tourelle {
     this.maximum = 8;
     this.rayonAnneau = 125;
     this.capacite = 'Gel : ralentit de 50 %';
+    this.gelDeBase = false; // Mode Infini : le gel est actif dès le niveau 1 (l'élite le renforce)
     this.sonTir = 'rafale';
   }
 
@@ -28,8 +29,9 @@ export default class TourelleRafale extends Tourelle {
   // Élite : chaque tir ralentit l'ennemi touché (sa barre de vie devient bleue)
   creerProjectile(cible) {
     const projectile = super.creerProjectile(cible);
-    if (this.estElite) {
+    if (this.gelDeBase || this.estElite) {
       projectile.ralentit = true;
+      projectile.vitesseRalenti = this.gelDeBase && this.estElite ? 0.3 : 0.5; // élite avec gel de base : gel profond
       projectile.couleur = [140, 220, 255];
     }
     return projectile;

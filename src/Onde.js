@@ -12,6 +12,11 @@ export default class Onde extends Entite {
     this.couleur = couleur;
   }
 
+  // 0 -> 1 : avancement de l'onde (sert au rendu 3D)
+  get progression() {
+    return this.#age / DUREE;
+  }
+
   mettreAJour() {
     if (++this.#age >= DUREE) this.detruire();
   }

@@ -9,6 +9,7 @@ const CHALEUR_REPRISE = 30; // ...jusqu'à être redescendue à ce niveau
 const REFROIDISSEMENT = 0.45; // refroidissement naturel par frame
 const BONUS_CHAUD = 0.6; // Monde 2 : à 100 % de chaleur, +60 % de dégâts...
 const CHAUFFE_CHAUD = 0.5; // ...mais chaque tir chauffe +50 % de plus
+const REMBOURSEMENT = 0.7; // revente : 70 % de tout l'argent investi (achat + améliorations + élite)
 const GAIN_PORTEE = 1.1; // chaque amélioration agrandit le rayon d'attaque de 10 %
 
 // Classe MÈRE des tourelles : nom, prix, niveau, amélioration et dessin en triangle.
@@ -32,6 +33,8 @@ export default class Tourelle extends Tireur {
     this.indexType = 0; //   index du type dans le catalogue de Jeu
     this.prixZone = 0; //   > 0 : la zone (anneau) de ce type est à acheter avant de pouvoir poser ses tourelles
     this.chaleurParTir = 0; //   > 0 : chaleur ajoutée à chaque tir (gimmick du Monde 2)
+    this.investi = prixBase; //   argent total dépensé pour cette tourelle (fixé par Jeu à l'achat, augmente avec les améliorations)
+    this.emplacement = null; //   emplacement occupé (libéré à la revente)
     this.capacite = ''; //   seconde capacité débloquée par le statut élite (décrite ici, codée dans creerProjectile/tirer)
   }
 
@@ -111,14 +114,20 @@ export default class Tourelle extends Tireur {
   }
 
   // Améliore dégâts, vitesse d'attaque ET rayon d'attaque (le paiement est géré par Jeu)
+  get valeurRevente() {
+    return Math.floor(this.investi * REMBOURSEMENT);
+  }
+
   ameliorer() {
     if (this.estAuMax) return;
+    this.investi += this.prixAmelioration;
     this.#monter();
   }
 
   // Passage élite : niveau au-dessus du max + seconde capacité (le paiement et la règle « un par type » sont gérés par Jeu)
   promouvoir() {
     if (!this.peutEtrePromue) return;
+    this.investi += this.prixElite;
     this.#monter();
     this.#elite = true;
   }

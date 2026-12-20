@@ -1,5 +1,6 @@
 import Son from './Son.js';
 import Qualite from './Qualite.js';
+import Rendu3D from './Rendu3D.js';
 import { BRANCHES, PAR_BRANCHE } from './AmeliorationsNexus.js';
 export const VITESSES = [1, 2, 3, 5, 10, 50]; // vitesses proposées (boutons + touche V)
 const GRIS_PANNEAU = [48, 50, 52]; // fond des boutons et cartes (gris mat, rectangles sans arrondi)
@@ -619,13 +620,19 @@ export default class Interface {
   // ---------- Menu pause ----------
   // Boutons du menu pause (id, libellé) ; recommencer et quitter demandent une confirmation
   get boutonsPause() {
-    return [
-      { id: 'reprendre', libelle: 'REPRENDRE' },
-      { id: 'recommencer', libelle: this.confirmationPause === 1 ? 'CONFIRMER ?' : 'RECOMMENCER' },
-      { id: 'son', libelle: Son.muet ? 'SON : COUPÉ' : 'SON : ACTIVÉ' },
-      { id: 'qualite', libelle: Qualite.libelle.toUpperCase() },
-      { id: 'menu', libelle: this.confirmationPause === 4 ? 'CONFIRMER ?' : 'MENU PRINCIPAL' },
-    ];
+    const ids = ['reprendre', 'recommencer', 'son', 'qualite', 'rendu', 'menu'];
+    const libelles = {
+      reprendre: 'REPRENDRE',
+      recommencer: 'RECOMMENCER',
+      son: Son.muet ? 'SON : COUPÉ' : 'SON : ACTIVÉ',
+      qualite: Qualite.libelle.toUpperCase(),
+      rendu: Rendu3D.erreur ? 'RENDU : 2D (3D INDISPONIBLE)' : 'RENDU : ' + Rendu3D.libelle,
+      menu: 'MENU PRINCIPAL',
+    };
+    return ids.map((id, i) => ({
+      id,
+      libelle: this.confirmationPause === i && (id === 'recommencer' || id === 'menu') ? 'CONFIRMER ?' : libelles[id],
+    }));
   }
 
   // Rectangle du bouton i du menu pause

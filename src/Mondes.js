@@ -179,6 +179,14 @@ export const MONDES = {
       new TourelleBraise(0, 0), new TourelleMortier(0, 0), new TourelleCryo(0, 0),
     ],
     placementLibre: true,
+    vente: true, // clic droit ou Suppr sur une tourelle (mode construction) : revente à 70 % de l'argent investi
+    // Réglages propres au Mode Infini : chaque tourelle a un rôle (les valeurs écrasent celles de la classe)
+    reglages: {
+      Canon: { marque: true }, // marque les cibles : +20 % de dégâts subis de TOUTES les tourelles
+      Rafale: { gelDeBase: true, capacite: 'Gel profond : ralentit de 70 %' }, // ralentit dès le niveau 1
+      Cryo: { gelZone: 0.75, capacite: 'Givre profond : ralentit de 50 %' }, // ralentit de 25 % toute sa zone dès le niveau 1
+      Nova: { exigeTout: false, prixZone: 1500 }, // plus besoin d'avoir rempli tous les autres types
+    },
     anneaux: [[90, 6], [150, 8], [215, 10], [285, 12], [360, 14]], // 50 places pour 76 tourelles possibles
     intro: {
       titre: 'MODE INFINI : LE MULTIVERS',
@@ -187,11 +195,13 @@ export const MONDES = {
         ['Tout est mélangé', '8 tourelles (Mondes 1 et 2), placement libre sur 50 emplacements, zones à acheter, Overcharge, élites et surchauffe.'],
         ['Le Nexus', 'La base a son arbre de 20 améliorations (panneau à gauche). Touche S : surcharge, C : onglet suivant, U en navigation : achat du moins cher.'],
         ['Ennemis', 'Tous ceux des 3 mondes, plus le Régénérant (se soigne) et le Fantôme (intouchable par phases).'],
+        ['Rôles', 'Canon : marque les cibles (+20 % de dégâts subis). Rafale et Cryo ralentissent. Sniper et Mortier : armure et longue portée. Foudre et Nova : hordes. Braise : brûlure. Cryo refroidit aussi.'],
+        ['Vente', 'Mode construction : clic droit (ou Suppr) sur une tourelle pour la vendre et récupérer 70 % de l\'argent investi.'],
         ['Mutateurs', 'Dès la vague 4, une vague sur deux environ est modifiée : Horde, Blindés, Turbo, Colosses ou Bonanza.'],
         ['Boss', 'Un boss toutes les 5 vagues, un méga-boss toutes les 25. Leur nombre et leur force montent sans fin.'],
       ],
     },
-    aide: [['S', 'Surcharge du Nexus'], ['C', 'Onglet du Nexus'], ['U (nav.)', 'Acheter Nexus']],
+    aide: [['Clic droit / Suppr', 'Vendre une tourelle'], ['S', 'Surcharge du Nexus'], ['C', 'Onglet du Nexus'], ['U (nav.)', 'Acheter Nexus']],
     vagues: {
       derniere: Infinity,
       facteurVie: (n) => (1 + 0.12 * (n - 1) + 0.006 * (n - 1) ** 2) * 1.03 ** Math.max(0, n - 10),

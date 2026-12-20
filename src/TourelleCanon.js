@@ -10,7 +10,17 @@ export default class TourelleCanon extends Tourelle {
     this.maximum = 15;
     this.rayonAnneau = 195;
     this.capacite = 'Double tir';
+    this.marque = false; // Mode Infini : chaque tir marque la cible (+20 % de dégâts subis, toutes sources)
     this.sonTir = 'canon';
+  }
+
+  creerProjectile(cible) {
+    const projectile = super.creerProjectile(cible);
+    if (this.marque) {
+      projectile.marque = true;
+      projectile.couleur = [255, 235, 120];
+    }
+    return projectile;
   }
 
   // Élite : le 2e canon tire un instant APRÈS le 1er, vers une AUTRE cible (ou la même s'il n'y en a qu'une)

@@ -15,6 +15,8 @@ export default class Projectile extends Entite {
     this.rayonZone = 0; // > 0 : l'impact blesse aussi les ennemis proches (à partZone x dégâts)
     this.partZone = 0.5;
     this.ralentit = false; // true : ralentit la cible touchée
+    this.vitesseRalenti = 0.5; // part de vitesse conservée par la cible ralentie
+    this.marque = false; // true : marque la cible touchée (+20 % de dégâts subis)
     this.brule = 0; // > 0 : enflamme la cible (dégâts par tick, ignorent l'armure)
   }
 
@@ -37,7 +39,8 @@ export default class Projectile extends Entite {
   #toucher(entites) {
     this.cible.recevoirDegats(this.degats);
     Son.jouer(this.rayonZone > 0 ? 'explosion' : 'impact');
-    if (this.ralentit) this.cible.ralentir();
+    if (this.ralentit) this.cible.ralentir(this.vitesseRalenti);
+    if (this.marque) this.cible.marquer();
     if (this.brule > 0) this.cible.enflammer(this.brule);
     if (this.rayonZone > 0) {
       for (const entite of entites) {

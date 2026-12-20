@@ -14,6 +14,7 @@ import Son from './Son.js';
 import Decor from './Decor.js';
 import Qualite from './Qualite.js';
 import Progression, { DERNIER_MONDE_HISTOIRE } from './Progression.js';
+import Rendu3D from './Rendu3D.js';
 import { AMELIORATIONS, BRANCHES, PAR_ID } from './AmeliorationsNexus.js';
 
 const ETATS = ['INTRO', 'NAVIGATION', 'CONSTRUCTION', 'PAUSE', 'GAME_OVER', 'VICTOIRE'];
@@ -69,6 +70,7 @@ export default class Jeu {
     this.ui.modeNexus = Boolean(this.config.nexus); // Monde 3 : panneau d'améliorations à la place des cartes de tourelles
     // Un exemplaire de chaque tourelle : sert de modèle (prix, stats) et de tourelle fantôme
     this.catalogue = this.config.tourelles();
+    this.catalogue.forEach((modele) => this.#appliquerReglages(modele)); // réglages propres au monde (Mode Infini)
     this.ui.sansConstruction = this.catalogue.length === 0; // Monde 3 : ni cartes ni mode construction
     this.ui.panneauNexusGauche = this.catalogue.length > 0 && Boolean(this.config.nexus); // Mode Infini : panneau du Nexus à gauche, les cartes occupent le bas
     this.ui.nbCartes = Math.max(1, this.catalogue.length);
@@ -168,12 +170,13 @@ export default class Jeu {
     this.zoom = this.#zoom * facteur;
   }
 
+  // Position de la souris dans le monde : en 3D, c'est le point du sol visé par le rayon de la caméra
   get sourisX() {
-    return (mouseX - width / 2) / this.echelle;
+    return Rendu3D.actif ? Rendu3D.sourisMonde.x : (mouseX - width / 2) / this.echelle;
   }
 
   get sourisY() {
-    return (mouseY - height / 2) / this.echelle;
+    return Rendu3D.actif ? Rendu3D.sourisMonde.y : (mouseY - height / 2) / this.echelle;
   }
 
   get modele() {
@@ -330,6 +333,7 @@ export default class Jeu {
     else if (id === 'recommencer') this.surRecommencer();
     else if (id === 'son') Son.basculerMuet();
     else if (id === 'qualite') Qualite.cycler();
+    else if (id === 'rendu') Rendu3D.basculer();
     else if (id === 'menu') this.surQuitter();
   }
 
@@ -353,7 +357,14 @@ export default class Jeu {
     const minuscule = touche.toLowerCase();
     if (touche === '-') this.zoomer(1 / PAS_ZOOM);
     else if (touche === '+' || touche === '=') this.zoomer(PAS_ZOOM);
-    else if (touche === '0') this.zoom = 1;
+    else if (touche === '0') {
+      this.zoom = 1;
+      Rendu3D.reinitialiserCamera();
+    }
+    if (minuscule === 'e') {
+      Rendu3D.basculer(); // rendu 2D <-> 3D
+      return;
+    }
     if (minuscule === 'p') {
       this.ui.confirmationPause = -1;
       if (this.etat === 'PAUSE') this.reprendre();
@@ -378,6 +389,10 @@ export default class Jeu {
     }
     const indexSurcharge = TOUCHES_SURCHARGE.indexOf(minuscule);
     if (indexSurcharge !== -1) this.surcharger(indexSurcharge);
+    if (touche === 'Delete' || touche === 'Backspace') {
+      const survole = this.#tireurSurvole();
+      if (survole instanceof Tourelle) this.vendre(survole); // Suppr : vendre la tourelle sous la souris
+    }
     if (minuscule === 'h') this.ui.afficherAide = !this.ui.afficherAide;
     if (minuscule === 'd') this.ui.afficherDebug = !this.ui.afficherDebug;
     if (minuscule === 'x') {
@@ -547,21 +562,50 @@ export default class Jeu {
   #poserTourelle() {
     const emplacement = this.#emplacementSurvole();
     if (emplacement === null) return;
-    if (!this.depenser(this.prixTourelle(this.indexModele))) {
+    const prix = this.prixTourelle(this.indexModele);
+    if (!this.depenser(prix)) {
       Son.jouer('refus');
       return;
     }
-    this.#creerTourelle(emplacement);
+    this.#creerTourelle(emplacement, prix);
   }
 
-  #creerTourelle(emplacement) {
+  #creerTourelle(emplacement, prix) {
     const TypeTourelle = this.modele.constructor; // même classe que le modèle choisi
     const tourelle = new TypeTourelle(emplacement.x, emplacement.y);
+    this.#appliquerReglages(tourelle);
+    tourelle.investi = prix; // sert à la revente
+    tourelle.emplacement = emplacement;
     tourelle.angle = Math.atan2(emplacement.y - this.base.y, emplacement.x - this.base.x); // pointe vers l'extérieur
     tourelle.indexType = this.indexModele; // sert à retrouver l'Overcharge de son type
     this.entites.push(tourelle);
     emplacement.occuper();
     Son.jouer('poser');
+  }
+
+  // Réglages d'un monde pour un type de tourelle (config.reglages[nom] = propriétés à écraser)
+  #appliquerReglages(tourelle) {
+    const reglages = this.config.reglages?.[tourelle.nom];
+    if (reglages) Object.assign(tourelle, reglages);
+  }
+
+  // Revente (clic droit ou Suppr sur une tourelle en mode construction) : rend 70 % de l'argent investi
+  vendre(tourelle) {
+    if (!this.config.vente || this.etat !== 'CONSTRUCTION') return;
+    if (!(tourelle instanceof Tourelle) || tourelle.estMort) return;
+    const gain = tourelle.valeurRevente;
+    this.gagner(gain);
+    if (tourelle.estElite) this.elites[tourelle.indexType] = false; // une autre pourra devenir élite
+    tourelle.emplacement?.liberer();
+    tourelle.detruire();
+    this.entites.push(new Particule(tourelle.x, tourelle.y - tourelle.rayon, 0, -0.8, 45, [255, 215, 80], '+' + gain));
+    Son.jouer('clic');
+  }
+
+  cliquerDroit() {
+    if (this.etat !== 'CONSTRUCTION') return;
+    const survole = this.#tireurSurvole();
+    if (survole instanceof Tourelle) this.vendre(survole);
   }
 
   // Achats groupés : améliore toujours la moins chère d'abord (les niveaux restent équilibrés) tant que l'argent suffit.
@@ -592,15 +636,16 @@ export default class Jeu {
   #toutPoser() {
     for (const emplacement of this.emplacements) {
       if ((!this.config.placementLibre && emplacement.indexType !== this.indexModele) || emplacement.occupe) continue;
-      if (this.estPlein(this.indexModele) || !this.depenser(this.prixTourelle(this.indexModele))) return;
-      this.#creerTourelle(emplacement);
+      const prix = this.prixTourelle(this.indexModele);
+      if (this.estPlein(this.indexModele) || !this.depenser(prix)) return;
+      this.#creerTourelle(emplacement, prix);
     }
   }
 
   // La base ou la tourelle sous la souris (null si aucune)
   #tireurSurvole() {
     for (const entite of this.entites) {
-      if (entite instanceof Tireur && entite.estSurvole(this.sourisX, this.sourisY)) return entite;
+      if (entite instanceof Tireur && !entite.estMort && entite.estSurvole(this.sourisX, this.sourisY)) return entite;
     }
     return null;
   }
@@ -757,6 +802,10 @@ export default class Jeu {
 
   // ---------- Affichage ----------
   afficher() {
+    if (Rendu3D.actif) {
+      this.#afficher3D();
+      return;
+    }
     background(...this.config.fond); // couleur du monde
 
     push();
@@ -773,6 +822,92 @@ export default class Jeu {
     pop();
 
     this.ui.afficher(this);
+  }
+
+  // ---------- Affichage 3D ----------
+  // La scène est dessinée par Rendu3D (Three.js) puis recopiée ici ; l'interface et les textes restent en 2D par-dessus.
+  #afficher3D() {
+    const survole = this.#tireurSurvole();
+    const vise = this.etat === 'CONSTRUCTION' ? this.#emplacementSurvole() : null;
+    const image = Rendu3D.rendre(this, this.#aides3D(survole, vise));
+    if (image === null) {
+      background(...this.config.fond);
+    } else {
+      drawingContext.drawImage(image, 0, 0, width, height);
+      this.#textes3D(survole, vise);
+    }
+    this.ui.afficher(this);
+  }
+
+  // Mêmes aides que #afficherAidesConstruction, mais sous forme de données pour Rendu3D
+  #aides3D(survole, vise) {
+    const aides = { anneaux: [], emplacements: [], portees: [], fantome: null };
+    if (this.etat === 'NAVIGATION' && survole !== null) aides.portees.push({ x: survole.x, y: survole.y, r: survole.portee });
+    if (this.etat !== 'CONSTRUCTION') return aides;
+    const bx = this.base.x;
+    const by = this.base.y;
+    if (this.config.placementLibre) {
+      for (const [rayon] of this.config.anneaux) aides.anneaux.push({ x: bx, y: by, r: rayon, couleur: [255, 255, 255] });
+    } else {
+      this.catalogue.forEach((modele, i) => aides.anneaux.push({ x: bx, y: by, r: modele.rayonAnneau, couleur: this.zones[i] ? [255, 255, 255] : modele.couleur, pointille: !this.zones[i] }));
+    }
+    if (survole !== null) aides.portees.push({ x: survole.x, y: survole.y, r: survole.portee });
+    for (const emplacement of this.emplacements) {
+      if (emplacement.occupe) continue;
+      const type = emplacement.indexType === -1 ? this.indexModele : emplacement.indexType;
+      if (!this.zones[type]) continue;
+      aides.emplacements.push({ x: emplacement.x, y: emplacement.y, couleur: this.catalogue[type].couleur, actif: emplacement.indexType === -1 || type === this.indexModele, survole: emplacement === vise });
+    }
+    if (vise !== null && survole === null) {
+      this.modele.x = vise.x;
+      this.modele.y = vise.y;
+      this.modele.angle = Math.atan2(vise.y - by, vise.x - bx);
+      aides.portees.push({ x: vise.x, y: vise.y, r: this.modele.portee });
+      aides.fantome = { modele: this.modele, x: vise.x, y: vise.y, angle: this.modele.angle };
+    }
+    return aides;
+  }
+
+  // Textes du monde (prix, zones, « +N $ ») placés à l'écran grâce à la projection de la caméra
+  #textes3D(survole, vise) {
+    noStroke();
+    textAlign(CENTER, CENTER);
+    for (const t of Rendu3D.textes) {
+      const p = Rendu3D.projeter(t.x, t.y, t.z);
+      if (!p.devant) continue;
+      fill(...t.couleur, 255 * t.vie);
+      textSize(11);
+      text(t.texte, p.x, p.y);
+    }
+    if (this.etat !== 'CONSTRUCTION') return;
+    if (!this.config.placementLibre) {
+      this.catalogue.forEach((modele, i) => {
+        if (this.zones[i]) return;
+        const p = Rendu3D.projeter(this.base.x, this.base.y - modele.rayonAnneau, 0);
+        if (!p.devant) return;
+        fill(...modele.couleur);
+        textSize(9);
+        text(this.zoneDebloquable(i) ? 'Zone ' + modele.nom + ' : ' + modele.prixZone + ' $ (carte)' : 'Zone ' + modele.nom + ' : achetez tout le reste d\'abord', p.x, p.y - 12);
+      });
+    }
+    if (vise !== null && survole === null) {
+      const p = Rendu3D.projeter(vise.x, vise.y, 34);
+      if (p.devant) {
+        fill(this.#couleurPrix(this.prixTourelle(this.indexModele)));
+        textSize(10);
+        text(this.prixTourelle(this.indexModele) + ' $', p.x, p.y);
+      }
+    }
+    if (survole !== null) {
+      // les textes d'amélioration/revente sont écrits en coordonnées du monde : on les translate sur le point projeté
+      const p = Rendu3D.projeter(survole.x, survole.y, 0);
+      push();
+      translate(p.x, p.y);
+      scale(Math.max(0.8, Math.min(1.6, this.echelle)));
+      translate(-survole.x, -survole.y);
+      this.#afficherPrixAmelioration(survole);
+      pop();
+    }
   }
 
   #afficherAidesConstruction(survole) {
@@ -870,6 +1005,10 @@ export default class Jeu {
     } else {
       fill(this.#couleurPrix(survole.prixAmelioration));
       text('Améliorer : ' + survole.prixAmelioration + ' $  (niv. ' + survole.niveau + '/' + survole.niveauMax + ')', survole.x, y);
+    }
+    if (this.config.vente) {
+      fill(255, 150, 140);
+      text('Clic droit : vendre +' + survole.valeurRevente + ' $', survole.x, survole.y + survole.rayon + 26);
     }
   }
 }

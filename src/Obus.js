@@ -25,6 +25,11 @@ export default class Obus extends Entite {
     this.cibleY = cibleY;
   }
 
+  // 0 -> 1 : avancement du vol (sert au rendu 3D)
+  get progression() {
+    return Math.min(1, this.#age / Obus.DUREE_VOL);
+  }
+
   mettreAJour(entites) {
     if (++this.#age < Obus.DUREE_VOL) return;
     this.#exploser(entites);

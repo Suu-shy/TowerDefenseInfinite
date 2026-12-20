@@ -17,6 +17,7 @@ export default class TourelleCryo extends Tourelle {
     this.rayonAnneau = 80;
     this.prixZone = 400;
     this.capacite = 'Givre : ralentit les ennemis';
+    this.gelZone = 0; // Mode Infini : part de vitesse conservée par les ennemis de la portée dès le niveau 1 (0 = pas de gel de base)
   }
 
   mettreAJour(entites) {
@@ -24,7 +25,10 @@ export default class TourelleCryo extends Tourelle {
     for (const e of entites) {
       if (e === this || dist(this.x, this.y, e.x, e.y) > this.portee) continue;
       if (e instanceof Tourelle) e.refroidir(aide);
-      else if (this.estElite && e instanceof Ennemi && !e.estMort) e.ralentir();
+      else if (e instanceof Ennemi && !e.estMort) {
+        if (this.estElite) e.ralentir(this.gelZone > 0 ? Math.min(0.5, this.gelZone) : 0.5);
+        else if (this.gelZone > 0) e.ralentir(this.gelZone);
+      }
     }
   }
 

@@ -11,6 +11,11 @@ export default class Particule extends Entite {
     this.texte = texte;
   }
 
+  // 1 -> 0 : part de vie restante (sert au rendu 3D)
+  get vie() {
+    return 1 - this.#age / this.duree;
+  }
+
   mettreAJour() {
     this.deplacer();
     this.vx *= 0.96;

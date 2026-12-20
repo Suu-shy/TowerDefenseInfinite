@@ -2,6 +2,7 @@ import Jeu from './src/Jeu.js';
 import Son from './src/Son.js';
 import Qualite from './src/Qualite.js';
 import Menu from './src/Menu.js';
+import Rendu3D from './src/Rendu3D.js';
 import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI } from './src/Progression.js';
 
 // Police pixel Google Fonts, chargée avant le premier affichage (3 s max ; sans connexion : police par défaut)
@@ -57,11 +58,13 @@ function lancerMode(mode) {
 }
 
 afficherMenu();
+Rendu3D.restaurer(); // réactive la 3D si le joueur l'avait choisie (sans effet hors ligne)
 let dernierImage = performance.now();
 
 // Molette : dézoom (vers le bas) / zoom (vers le haut)
 window.addEventListener('wheel', (e) => jeu?.zoomer(e.deltaY > 0 ? 1 / 1.1 : 1.1), { passive: true });
 
+window.addEventListener('contextmenu', (e) => e.preventDefault()); // pas de menu du navigateur : le clic droit sert à vendre
 window.addEventListener('resize', () => resizeCanvas(window.innerWidth, window.innerHeight));
 
 q5.draw = function () {
@@ -78,10 +81,11 @@ q5.draw = function () {
 
 q5.mousePressed = function () {
   if (jeu === null) {
-    menu.cliquer();
+    if (String(mouseButton).toLowerCase() !== 'right') menu.cliquer();
     return;
   }
-  jeu.cliquer();
+  if (String(mouseButton).toLowerCase() === 'right') jeu.cliquerDroit(); // clic droit : vendre une tourelle
+  else jeu.cliquer();
 };
 
 q5.keyPressed = function () {

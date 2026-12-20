@@ -1,6 +1,7 @@
 import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI } from './Progression.js';
 import Qualite from './Qualite.js';
 import Son from './Son.js';
+import Rendu3D from './Rendu3D.js';
 
 // Menu principal : Histoire, Infini et Roguelike (à venir).
 // L'Histoire est toujours jouable ; les autres modes se débloquent en finissant l'Histoire.
@@ -84,6 +85,7 @@ export default class Menu {
     else if (touche === 'ArrowLeft' || touche === 'ArrowUp') this.#selection = (this.#selection + n - 1) % n;
     else if (touche === 'Enter' || touche === ' ') this.#activer(this.#selection);
     else if (touche >= '1' && touche <= String(n)) this.#activer(Number(touche) - 1);
+    else if (minuscule === 'e') Rendu3D.basculer(); // rendu 2D <-> 3D
     else if (minuscule === 'u') Progression.basculerDeblocageTest(); // test : tout débloquer (non sauvegardé)
   }
 
@@ -145,7 +147,7 @@ export default class Menu {
     text('Clic ou flèches + Entrée   |   M : son   |   G : ' + Qualite.libelle, width / 2, height - 40 * u);
     fill(255, 255, 255, Progression.toutDebloque && !Progression.histoireTerminee ? 200 : 70);
     textSize(8 * u);
-    text('U : tout débloquer (test)', width / 2, height - 22 * u);
+    text('E : rendu ' + Rendu3D.libelle + '   |   U : tout débloquer (test)', width / 2, height - 22 * u);
   }
 
   #afficherCarte(mode, x, y, l, h, u, choisie) {
