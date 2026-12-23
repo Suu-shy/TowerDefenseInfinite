@@ -19,10 +19,6 @@ export default class Emplacement {
     this.#occupe = true;
   }
 
-  liberer() {
-    this.#occupe = false; // revente d'une tourelle
-  }
-
   // (x, y) = position de la souris dans le monde du jeu
   estSurvole(x, y) {
     return dist(x, y, this.x, this.y) <= RAYON_CLIC;

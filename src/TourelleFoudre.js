@@ -16,30 +16,10 @@ export default class TourelleFoudre extends Tourelle {
     this.rayonAnneau = 265;
     this.prixZone = 1500;
     this.capacite = 'Chaîne : 6 cibles';
-    this.sonTir = 'foudre';
   }
 
   get rebonds() {
     return this.estElite ? 6 : 3; // nombre total d'ennemis touchés
-  }
-
-  // Élite : orbe lumineux à la pointe + arcs électriques qui crépitent
-  dessinerElite(t) {
-    noStroke();
-    fill(255, 220, 240, 150 + 80 * Math.sin(frameCount * 0.4));
-    circle(16 * t, 0, 10 * t);
-    stroke(255, 240, 120);
-    strokeWeight(2 * t);
-    noFill();
-    for (const s of [-1, 1]) {
-      const j = Math.sin(frameCount * 0.6 + s) * 2 * t;
-      beginShape();
-      vertex(-4 * t, s * 8 * t);
-      vertex(2 * t, s * (13 * t + j));
-      vertex(6 * t, s * 8 * t);
-      vertex(12 * t, s * (13 * t - j));
-      endShape();
-    }
   }
 
   tirer(cible, entites) {
@@ -65,5 +45,55 @@ export default class TourelleFoudre extends Tourelle {
     }
     const points = [{ x: this.x, y: this.y }, ...touches.map((e) => ({ x: e.x, y: e.y }))];
     entites.push(new Eclair(points, this.couleur));
+  }
+
+  // Arme : bobine Tesla à deux (puis trois) pointes, orbe d'énergie et petits arcs électriques
+  dessinerArme() {
+    const n = this.niveau;
+    const L = this.longueur;
+    const W = this.largeur;
+    const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.25);
+    const bout = L * 0.5 + 4;
+    const pointes = n >= 2 ? [-1, 0, 1] : [-1, 1];
+    noFill();
+    stroke(205, 210, 220);
+    strokeWeight(2);
+    for (const s of pointes) {
+      line(L * 0.12, s * W * 0.14, bout + 2, s * W * 0.3);
+      if (s !== 0) {
+        stroke(255, 255, 255);
+        strokeWeight(1.4);
+        point(bout + 2, s * W * 0.3); // pointe métallique brillante
+        stroke(205, 210, 220);
+        strokeWeight(2);
+      }
+    }
+    // Orbe d'énergie
+    const r = 3.4 + n * 0.5 + this.recul * 3 + pulse;
+    noStroke();
+    fill(...this.couleur, 60);
+    circle(bout - 2, 0, r * 3);
+    fill(...this.couleur, 150);
+    circle(bout - 2, 0, r * 1.7);
+    fill(255, 255, 255, 240);
+    circle(bout - 2, 0, r * 0.8);
+    // Arcs entre les pointes (scintillent)
+    stroke(255, 255, 255, 170 + 80 * pulse);
+    strokeWeight(1);
+    noFill();
+    for (let i = 0; i < pointes.length - 1; i++) {
+      const y1 = pointes[i] * W * 0.3;
+      const y2 = pointes[i + 1] * W * 0.3;
+      beginShape();
+      vertex(bout + 2, y1);
+      vertex(bout + 6 + Math.random() * 3, (y1 + y2) / 2 + (Math.random() - 0.5) * 5);
+      vertex(bout + 2, y2);
+      endShape();
+    }
+    if (this.recul > 0.5) {
+      stroke(...this.couleur, 255 * this.recul);
+      strokeWeight(2);
+      line(bout, 0, bout + 14 * this.recul, (Math.random() - 0.5) * 12);
+    }
   }
 }

@@ -2,11 +2,10 @@ import Ennemi from './Ennemi.js';
 
 // Fille n°3 : le boss (toutes les 5 vagues). Énorme, lent, très résistant.
 export default class Boss extends Ennemi {
-  constructor(x, y, cibleX, cibleY, facteur, numero = 5) {
+  constructor(x, y, cibleX, cibleY, facteur) {
     super(x, y, cibleX, cibleY, 0.55, 450 * facteur, 30);
     this.recompense = Math.round(40 * facteur ** 0.15);
     this.degats = 5;
-    this.armure = 0.35 * numero; // vague 30 : 10,5
   }
 
   afficher() {

@@ -1,23 +1,21 @@
 import Tireur from './Tourelle_base.js';
-import Son from './Son.js';
 
 const NIVEAU_MAX = 5;
 const SURCHARGE_CADENCE = 0.4; // Overcharge : délai entre deux tirs x0,4 (soit 2,5x plus de tirs)
 const SURCHARGE_DEGATS = 1.5; // Overcharge : +50 % de dégâts
-const CHALEUR_MAX = 100; // Monde 2 : à 100 la tourelle surchauffe et cesse de tirer...
-const CHALEUR_REPRISE = 30; // ...jusqu'à être redescendue à ce niveau
-const REFROIDISSEMENT = 0.45; // refroidissement naturel par frame
-const BONUS_CHAUD = 0.6; // Monde 2 : à 100 % de chaleur, +60 % de dégâts...
-const CHAUFFE_CHAUD = 0.5; // ...mais chaque tir chauffe +50 % de plus
-const REMBOURSEMENT = 0.7; // revente : 70 % de tout l'argent investi (achat + améliorations + élite)
 const GAIN_PORTEE = 1.1; // chaque amélioration agrandit le rayon d'attaque de 10 %
+const OR = [255, 225, 60];
+const ACIER = [185, 192, 198];
+
+// Mélange deux couleurs [r, g, b] (t = 0 -> a, t = 1 -> b)
+export function melanger(a, b, t) {
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t));
+}
 
 // Classe MÈRE des tourelles : nom, prix, niveau, amélioration et dessin en triangle.
 // Les filles ne changent que les chiffres (stats, couleur, longueur/largeur du triangle, anneau d'emplacements).
 export default class Tourelle extends Tireur {
   #niveau = 1; // [POO] Niveau privé : seules ameliorer() et promouvoir() peuvent le faire monter
-  #chaleur = 0; // Monde 2 : jauge de chaleur (inactive tant que chaleurParTir = 0)
-  #surchauffe = false;
   #elite = false; // niveau 6 : seconde capacité, une seule tourelle élite par type
 
   constructor(x, y, nom, prixBase, rayon, portee, cadence, degats) {
@@ -32,10 +30,24 @@ export default class Tourelle extends Tireur {
     this.surcharge = false; // mis à jour par Jeu à chaque frame (Overcharge du type en cours ?)
     this.indexType = 0; //   index du type dans le catalogue de Jeu
     this.prixZone = 0; //   > 0 : la zone (anneau) de ce type est à acheter avant de pouvoir poser ses tourelles
-    this.chaleurParTir = 0; //   > 0 : chaleur ajoutée à chaque tir (gimmick du Monde 2)
-    this.investi = prixBase; //   argent total dépensé pour cette tourelle (fixé par Jeu à l'achat, augmente avec les améliorations)
-    this.emplacement = null; //   emplacement occupé (libéré à la revente)
     this.capacite = ''; //   seconde capacité débloquée par le statut élite (décrite ici, codée dans creerProjectile/tirer)
+    this.recul = 0; //   recul visuel de l'arme (1 = tout juste tiré, redescend vers 0)
+  }
+
+  get couleurSombre() {
+    return melanger(this.couleur, [18, 20, 24], 0.55);
+  }
+
+  get couleurClaire() {
+    return melanger(this.couleur, [255, 255, 255], 0.5);
+  }
+
+  // Un tir est parti ce tour-ci : la recharge vient de repasser au-dessus de sa valeur précédente
+  mettreAJour(entites) {
+    const avant = this.recharge;
+    super.mettreAJour(entites);
+    if (this.recharge > avant) this.recul = 1;
+    this.recul *= 0.86;
   }
 
   get cadenceEffective() {
@@ -43,45 +55,11 @@ export default class Tourelle extends Tireur {
   }
 
   get degatsEffectifs() {
-    const base = this.surcharge ? this.degats * SURCHARGE_DEGATS : this.degats;
-    return this.chaleurParTir > 0 ? base * (1 + (BONUS_CHAUD * this.#chaleur) / CHALEUR_MAX) : base;
+    return this.surcharge ? this.degats * SURCHARGE_DEGATS : this.degats;
   }
 
   get couleurProjectile() {
     return this.surcharge ? this.couleur : undefined; // projectiles à la couleur de la tourelle
-  }
-
-  get chaleur() {
-    return this.#chaleur;
-  }
-
-  get estSurchauffee() {
-    return this.#surchauffe;
-  }
-
-  get peutTirer() {
-    return !this.#surchauffe;
-  }
-
-  apresTir() {
-    if (this.chaleurParTir === 0) return;
-    this.#chaleur = Math.min(CHALEUR_MAX, this.#chaleur + this.chaleurParTir * (1 + (CHAUFFE_CHAUD * this.#chaleur) / CHALEUR_MAX));
-    if (this.#chaleur >= CHALEUR_MAX && !this.#surchauffe) {
-      this.#surchauffe = true;
-      Son.jouer('surchauffe');
-    }
-  }
-
-  // Appelé par les tourelles de soutien (Cryo) en plus du refroidissement naturel
-  refroidir(quantite) {
-    this.#chaleur = Math.max(0, this.#chaleur - quantite);
-  }
-
-  mettreAJour(entites) {
-    super.mettreAJour(entites);
-    if (this.chaleurParTir === 0) return;
-    this.refroidir(REFROIDISSEMENT);
-    if (this.#surchauffe && this.#chaleur <= CHALEUR_REPRISE) this.#surchauffe = false;
   }
 
   get niveau() {
@@ -114,20 +92,14 @@ export default class Tourelle extends Tireur {
   }
 
   // Améliore dégâts, vitesse d'attaque ET rayon d'attaque (le paiement est géré par Jeu)
-  get valeurRevente() {
-    return Math.floor(this.investi * REMBOURSEMENT);
-  }
-
   ameliorer() {
     if (this.estAuMax) return;
-    this.investi += this.prixAmelioration;
     this.#monter();
   }
 
   // Passage élite : niveau au-dessus du max + seconde capacité (le paiement et la règle « un par type » sont gérés par Jeu)
   promouvoir() {
     if (!this.peutEtrePromue) return;
-    this.investi += this.prixElite;
     this.#monter();
     this.#elite = true;
   }
@@ -136,94 +108,208 @@ export default class Tourelle extends Tireur {
     this.#niveau++;
     this.degats *= 1.35;
     this.cadence = Math.max(4, Math.round(this.cadence * 0.85));
-    this.chaleurParTir *= 0.9; // les améliorations chauffent un peu moins par tir
     this.portee *= GAIN_PORTEE;
   }
 
-  // Triangle centré sur (x, y), pointe tournée vers `angle` ; `taille` = échelle (1 = taille réelle)
-  dessinerTriangle(x, y, angle, taille) {
-    const demiLongueur = (this.longueur * taille) / 2;
-    const demiLargeur = (this.largeur * taille) / 2;
-    push();
-    translate(x, y);
-    rotate(angle);
+  // ---------- Dessin ----------
+  // Apparence : 1 = de base ; 2-3 = ailerons + plaque boulonnée ; 4 = blindage + nacelles ; 5 = couronne
+  // de satellites en orbite ; élite = contour et anneau dorés. Chaque fille dessine son arme (dessinerArme).
+
+  // Plateforme ronde sous la tourelle (non tournante)
+  #dessinerPlateforme() {
+    const n = this.#niveau;
+    const pr = this.rayon + 5;
+    const clair = this.couleurClaire;
+    noStroke();
+    fill(0, 0, 0, 50);
+    circle(2, 3, pr * 2.1); // ombre
+    stroke(...this.couleur, 90);
+    strokeWeight(1.5);
+    fill(30, 33, 38);
+    circle(0, 0, pr * 2);
+    noFill();
+    stroke(...this.couleur, 60);
+    circle(0, 0, pr * 1.45);
+    if (n >= 2) {
+      noStroke();
+      fill(...clair, 200); // quatre boulons
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (i * Math.PI) / 2;
+        circle(Math.cos(a) * pr * 0.82, Math.sin(a) * pr * 0.82, 2.4);
+      }
+    }
+    if (n >= 4) {
+      noFill();
+      stroke(...clair, 190); // blindage octogonal
+      strokeWeight(2);
+      beginShape();
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
+        vertex(Math.cos(a) * (pr + 2), Math.sin(a) * (pr + 2));
+      }
+      endShape(CLOSE);
+    }
+    if (n >= 5) {
+      const t = frameCount * 0.035;
+      noFill();
+      stroke(...this.couleur, 90);
+      strokeWeight(1);
+      circle(0, 0, (pr + 9) * 2);
+      noStroke();
+      for (let k = 0; k < 3; k++) {
+        const a = t + (k * Math.PI * 2) / 3;
+        fill(...this.couleur, 90);
+        circle(Math.cos(a) * (pr + 9), Math.sin(a) * (pr + 9), 8);
+        fill(255, 255, 255, 235);
+        circle(Math.cos(a) * (pr + 9), Math.sin(a) * (pr + 9), 3.4);
+      }
+    }
     if (this.#elite) {
-      stroke(255, 225, 60); // élite : contour jaune
+      noFill();
+      stroke(...OR, 220);
+      strokeWeight(2);
+      circle(0, 0, (pr + 3) * 2);
+    }
+  }
+
+  // Corps : aileron, coque à facettes, panneau central, pods, cœur lumineux
+  #dessinerCorps() {
+    const n = this.#niveau;
+    const L = this.longueur;
+    const W = this.largeur;
+    const c = this.couleur;
+    const sombre = this.couleurSombre;
+    const clair = this.couleurClaire;
+    const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.12);
+
+    // Ailerons arrière (niv. 2+)
+    if (n >= 2) {
+      noStroke();
+      for (const s of [-1, 1]) {
+        fill(...sombre);
+        triangle(-L * 0.02, s * W * 0.42, -L * 0.62, s * W * (n >= 4 ? 1.05 : 0.9), -L * 0.5, s * W * 0.3);
+        fill(...c, 190);
+        triangle(-L * 0.18, s * W * 0.44, -L * 0.5, s * W * (n >= 4 ? 0.9 : 0.78), -L * 0.48, s * W * 0.4);
+      }
+    }
+
+    // Coque
+    if (this.#elite) {
+      stroke(...OR);
       strokeWeight(3);
       strokeJoin(ROUND);
     } else {
-      noStroke();
+      stroke(...sombre);
+      strokeWeight(1.2);
     }
-    fill(...this.couleur);
-    triangle(demiLongueur, 0, -demiLongueur, -demiLargeur, -demiLongueur, demiLargeur);
-    this.#detailsNiveau(demiLongueur, demiLargeur);
-    pop();
-  }
-
-  // Détails cumulés : niv. 2 = liseré clair, niv. 4 = propulseurs arrière, niv. 5 = noyau lumineux + contour doré
-  #detailsNiveau(dl, dw) {
-    const n = this.#niveau;
+    fill(...c);
+    triangle(L / 2, 0, -L / 2, -W / 2, -L / 2, W / 2);
+    noStroke();
+    fill(...clair, 120); // facette éclairée
+    triangle(L / 2, 0, -L / 2, -W / 2, -L / 2, 0);
+    fill(0, 0, 0, 55); // facette dans l'ombre
+    triangle(L / 2, 0, -L / 2, 0, -L / 2, W / 2);
+    // Panneau central sombre
+    fill(...sombre, 230);
+    triangle(L * 0.26, 0, -L * 0.22, -W * 0.24, -L * 0.22, W * 0.24);
     if (n >= 2) {
-      fill(...this.couleur.map((c) => c + (255 - c) * 0.55));
+      stroke(...clair, 200); // liseré lumineux du panneau
+      strokeWeight(1);
+      line(L * 0.26, 0, -L * 0.22, -W * 0.24);
+      line(L * 0.26, 0, -L * 0.22, W * 0.24);
       noStroke();
-      triangle(dl * 0.6, 0, -dl * 0.45, -dw * 0.4, -dl * 0.45, dw * 0.4);
     }
+
+    // Blindage (niv. 4+) : chevrons et nacelles latérales
     if (n >= 4) {
-      fill(...this.couleur.map((c) => c * 0.55));
+      noFill();
+      stroke(...clair, 210);
+      strokeWeight(1.6);
+      for (const s of [-1, 1]) {
+        line(L * 0.12, s * W * 0.14, -L * 0.34, s * W * 0.42);
+        line(L * 0.02, s * W * 0.08, -L * 0.4, s * W * 0.36);
+      }
       noStroke();
-      rect(-dl - 4, -dw - 2, 8, 6, 2);
-      rect(-dl - 4, dw - 4, 8, 6, 2);
+      for (const s of [-1, 1]) {
+        fill(...sombre);
+        circle(-L * 0.18, s * W * 0.6, 7);
+        fill(...c);
+        circle(-L * 0.18, s * W * 0.6, 4.5);
+        fill(255, 255, 255, 150 + 90 * pulse);
+        circle(-L * 0.18, s * W * 0.6, 2);
+      }
     }
+
+    // Réacteur arrière (niv. 5)
     if (n >= 5) {
       noStroke();
-      fill(255, 255, 255, 220);
-      circle(0, 0, 6);
+      fill(...c, 70 + 60 * pulse);
+      circle(-L * 0.52, 0, 10 + 4 * pulse);
+      fill(255, 255, 255, 190);
+      circle(-L * 0.52, 0, 3.5);
     }
-    if (this.#elite) this.dessinerElite((dl * 2) / this.longueur);
   }
 
-  // Redéfini par chaque fille : forme propre à son statut élite (repère déjà tourné vers la cible, `t` = échelle)
-  dessinerElite(t) {}
+  // Cœur lumineux, par-dessus l'arme
+  #dessinerCoeur() {
+    const n = this.#niveau;
+    const L = this.longueur;
+    const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.12);
+    noStroke();
+    fill(...this.couleur, 60 + 50 * pulse);
+    circle(-L * 0.12, 0, 5 + n * 1.2 + 2 * pulse);
+    fill(255, 255, 255, 235);
+    circle(-L * 0.12, 0, 2 + n * 0.5);
+  }
+
+  // Arme propre à chaque fille (repère : pointe vers +x, déjà tourné et à l'échelle). Redéfinie par les filles.
+  dessinerArme() {
+    noStroke();
+    fill(...ACIER);
+    rect(0, -2, this.longueur * 0.5 + 4, 4);
+  }
+
+  // Dessin complet centré sur (x, y), pointe vers `angle` ; `taille` = échelle (1 = taille réelle)
+  dessinerTriangle(x, y, angle, taille) {
+    push();
+    translate(x, y);
+    scale(taille);
+    this.#dessinerPlateforme();
+    rotate(angle);
+    this.#dessinerCorps();
+    this.dessinerArme();
+    this.#dessinerCoeur();
+    pop();
+  }
 
   // Halo pulsant pendant l'Overcharge
   afficherAura() {
     noStroke();
     fill(...this.couleur, 70);
     circle(this.x, this.y, this.rayon * 3.2 * (1 + 0.15 * Math.sin(frameCount * 0.3)));
+    fill(...this.couleur, 40);
+    circle(this.x, this.y, this.rayon * 4.2 * (1 + 0.1 * Math.sin(frameCount * 0.3 + 1)));
   }
 
   afficher() {
     if (this.surcharge) this.afficherAura();
     this.dessinerTriangle(this.x, this.y, this.angle, 1);
     this.afficherNiveau();
-    if (this.chaleurParTir > 0) this.#afficherChaleur();
   }
 
-  // Petite jauge sous les points de niveau : jaune -> rouge, rouge clignotant = surchauffe
-  #afficherChaleur() {
-    const largeur = 26;
-    if (this.#chaleur > 50) {
-      noStroke();
-      fill(255, 80, 40, ((this.#chaleur - 50) / 50) * 70); // halo rouge : tourelle chaude = tourelle puissante
-      circle(this.x, this.y, this.rayon * 3);
-    }
-    const x = this.x - largeur / 2;
-    const y = this.y + this.rayon + 13;
-    noStroke();
-    fill(40);
-    rect(x, y, largeur, 4);
-    const ratio = this.#chaleur / CHALEUR_MAX;
-    if (this.#surchauffe) fill(255, 60, 60, 120 + 130 * Math.abs(Math.sin(frameCount * 0.3)));
-    else fill(255, 220 - 160 * ratio, 60);
-    rect(x, y, largeur * ratio, 4);
-  }
-
-  // Petits points sous la tourelle = son niveau
+  // Petits losanges sous la tourelle = son niveau (dorés une fois élite)
   afficherNiveau() {
-    noStroke();
-    fill(this.#elite ? color(255, 215, 80) : color(255, 230, 120));
-    for (let i = 0; i < this.#niveau; i++) {
-      circle(this.x + (i - (this.#niveau - 1) / 2) * 7, this.y + this.rayon + 7, 4);
+    const n = this.#niveau;
+    for (let i = 0; i < n; i++) {
+      push();
+      translate(this.x + (i - (n - 1) / 2) * 7, this.y + this.rayon + 11);
+      rotate(Math.PI / 4);
+      noStroke();
+      fill(20, 22, 26);
+      rect(-2.8, -2.8, 5.6, 5.6);
+      fill(this.#elite ? color(...OR) : color(255, 236, 140));
+      rect(-1.8, -1.8, 3.6, 3.6);
+      pop();
     }
   }
 }
