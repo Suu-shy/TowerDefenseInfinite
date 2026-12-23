@@ -2,6 +2,9 @@ import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import ZoneDegats from './ZoneDegats.js';
 import Particule from './Particule.js';
+import Son from './Son.js';
+import Qualite from './Qualite.js';
+import Effets from './Effets.js';
 
 const CHARGE = 24; // frames : la base se charge (lueur)
 const MONTEE = 10; // frames : le laser blanc part vers le ciel
@@ -13,7 +16,12 @@ const HAUTEUR = 2500; // longueur du laser (px du monde)
 // et crée une ZoneDegats.
 export default class Obus extends Entite {
   static DUREE_VOL = CHARGE + MONTEE + EN_L_AIR + CHUTE; // sert à viser là où l'ennemi sera
+  static PHASES = { CHARGE, MONTEE, EN_L_AIR, CHUTE }; // sert au rendu 3D
   #age = 0;
+
+  get age() {
+    return this.#age;
+  }
 
   constructor(x, y, cibleX, cibleY) {
     super(x, y, 0, 0, 6);
@@ -23,22 +31,33 @@ export default class Obus extends Entite {
     this.cibleY = cibleY;
   }
 
+  // 0 -> 1 : avancement du vol (sert au rendu 3D)
+  get progression() {
+    return Math.min(1, this.#age / Obus.DUREE_VOL);
+  }
+
   mettreAJour(entites) {
-    if (++this.#age < Obus.DUREE_VOL) return;
+    const age = ++this.#age;
+    if (age === CHARGE) Son.jouer('obusLancement'); // le faisceau part vers le ciel
+    else if (age === CHARGE + MONTEE + EN_L_AIR) Son.jouer('obusSifflement'); // la boule retombe
+    if (age < Obus.DUREE_VOL) return;
     this.#exploser(entites);
     this.detruire();
   }
 
   // Impact : gros dégâts instantanés dans la zone, onde de choc, puis la zone brûlante reste au sol
   #exploser(entites) {
+    Son.jouer('obusImpact');
+    Effets.secouer(7);
     for (const e of entites) {
       if (!(e instanceof Ennemi) || e.estMort) continue;
       if (dist(this.cibleX, this.cibleY, e.x, e.y) <= ZoneDegats.RAYON + e.rayon) {
         e.recevoirDegats(30 + 0.05 * e.pvMax);
       }
     }
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
+    const nb = Qualite.particules(24);
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2;
       entites.push(new Particule(this.cibleX, this.cibleY, Math.cos(a) * 3.5, Math.sin(a) * 3.5, 22, [255, 255, 255]));
     }
     entites.push(new ZoneDegats(this.cibleX, this.cibleY));

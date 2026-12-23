@@ -1,6 +1,8 @@
 import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
+import Son from './Son.js';
+import Qualite from './Qualite.js';
 
 // Projectile à tête chercheuse : il suit sa cible jusqu'à l'impact.
 export default class Projectile extends Entite {
@@ -13,6 +15,9 @@ export default class Projectile extends Entite {
     this.rayonZone = 0; // > 0 : l'impact blesse aussi les ennemis proches (à partZone x dégâts)
     this.partZone = 0.5;
     this.ralentit = false; // true : ralentit la cible touchée
+    this.vitesseRalenti = 0.5; // part de vitesse conservée par la cible ralentie
+    this.marque = false; // true : marque la cible touchée (+20 % de dégâts subis)
+    this.brule = 0; // > 0 : enflamme la cible (dégâts par tick, ignorent l'armure)
   }
 
   mettreAJour(entites) {
@@ -33,7 +38,10 @@ export default class Projectile extends Entite {
 
   #toucher(entites) {
     this.cible.recevoirDegats(this.degats);
-    if (this.ralentit) this.cible.ralentir();
+    Son.jouer(this.rayonZone > 0 ? 'explosion' : 'impact');
+    if (this.ralentit) this.cible.ralentir(this.vitesseRalenti);
+    if (this.marque) this.cible.marquer();
+    if (this.brule > 0) this.cible.enflammer(this.brule);
     if (this.rayonZone > 0) {
       for (const entite of entites) {
         if (!(entite instanceof Ennemi) || entite.estMort || entite === this.cible) continue;
@@ -41,8 +49,9 @@ export default class Projectile extends Entite {
           entite.recevoirDegats(this.degats * this.partZone);
         }
       }
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+      const nb = Qualite.particules(8);
+      for (let i = 0; i < nb; i++) {
+        const a = (i / nb) * Math.PI * 2;
         entites.push(new Particule(this.cible.x, this.cible.y, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 14, [255, 170, 60]));
       }
     }

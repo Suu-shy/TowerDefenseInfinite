@@ -1,4 +1,5 @@
 import Qualite from './Qualite.js';
+import Effets from './Effets.js';
 import Base from './Base.js';
 import Nexus from './Nexus.js';
 import Tourelle from './Tourelle.js';
@@ -397,6 +398,8 @@ class GestionRendu3D {
   #decorCourant = null;
   #decor3D = null;
   #entites = new Map();
+  #effets = []; // explosions en cours
+  #style = 'plaine';
   #pool = { anneaux: [], disques: [], portees: [] };
   #fantome = null;
   #fantomeModele = null;
@@ -513,6 +516,7 @@ class GestionRendu3D {
     this.#scene.fog = new T.Fog(fond.clone().multiplyScalar(0.7), 1500, 4200);
     this.#sol.material.color = fond.clone().multiplyScalar(1.05);
     const style = jeu.decor.style;
+    this.#style = style;
     this.#soleil.color.set(style === 'volcan' ? 0xffb080 : style === 'nexus' ? 0xa0b8ff : 0xffffff);
     this.#hemi.color.set(style === 'volcan' ? 0xff9966 : style === 'nexus' ? 0x8899ff : 0xffffff);
     this.#hemi.groundColor.copy(fond.clone().multiplyScalar(0.6));
@@ -541,6 +545,8 @@ class GestionRendu3D {
       rec.objet.userData.nettoyer?.();
     }
     this.#entites.clear();
+    for (const f of this.#effets) this.#scene.remove(f.groupe);
+    this.#effets.length = 0;
   }
 
   #creer(e) {
@@ -560,25 +566,11 @@ class GestionRendu3D {
       objet.add(sphere(3.6, [255, 225, 170], {}, 15));
       return { objet, maj: (rec, x) => rec.objet.position.set(x.x, 0, x.y) };
     }
-    if (e instanceof Obus) {
-      const objet = new T.Group();
-      objet.add(sphere(6, [255, 245, 220], { emi: 1.5 }, 0));
-      const cible = tore(ZoneDegats.RAYON * 0.5, 1.6, [255, 255, 255], { emi: 1, op: 0.7 }, 1);
-      objet.userData.cible = cible;
-      this.#scene.add(cible);
-      objet.userData.nettoyer = () => this.#scene.remove(cible);
-      return {
-        objet,
-        maj: (rec, x) => {
-          const p = x.progression;
-          const dx = x.cibleX - x.departX;
-          const dy = x.cibleY - x.departY;
-          rec.objet.position.set(x.departX + dx * p, 6 + 4 * p * (1 - p) * Math.hypot(dx, dy) * 0.9, x.departY + dy * p);
-          const c = rec.objet.userData.cible;
-          c.position.set(x.cibleX, 1.5, x.cibleY);
-          c.scale.setScalar(0.5 + 0.5 * p);
-        },
-      };
+    if (e instanceof Obus) return this.#creerObus();
+    if (e.constructor.name === 'TirEnnemi') {
+      const objet = sphere(5, [255, 160, 70], { emi: 2 }, 0);
+      objet.castShadow = false;
+      return { objet, maj: (rec, x) => rec.objet.position.set(x.x, 14, x.y) };
     }
     if (e instanceof Projectile || e instanceof TirNexus) {
       const objet = sphere(Math.max(2.5, e.rayon), e.couleur ?? [255, 225, 90], { emi: 2 }, 0);
@@ -625,11 +617,183 @@ class GestionRendu3D {
     return null;
   }
 
+  // Frappe orbitale de la base : lueur de charge -> faisceau blanc vers le ciel + éclat dans le ciel
+  // -> repère d'impact -> la boule retombe du ciel. L'explosion finale est déclenchée quand l'obus disparaît.
+  #creerObus() {
+    const objet = new T.Group();
+    const additif = (hex) => new T.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const gSphere = geo('sph1', () => new T.SphereGeometry(1, 20, 14));
+    const gFaisceau = geo('faisceau', () => new T.CylinderGeometry(1, 1, 1, 12, 1, true).translate(0, 0.5, 0));
+    const piece = (g, hex) => {
+      const m = new T.Mesh(g, additif(hex));
+      m.visible = false;
+      m.frustumCulled = false;
+      objet.add(m);
+      return m;
+    };
+    const p = {
+      lueur: piece(gSphere, 0xffffff),
+      faisceau: piece(gFaisceau, 0xffffff),
+      eclat: piece(gSphere, 0xfff2cc),
+      ondeCiel: piece(geo('ondeCiel', () => new T.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2)), 0xffffff),
+      cible: piece(geo('cibleObus', () => new T.RingGeometry(0.97, 1, 64).rotateX(-Math.PI / 2)), 0xffffff),
+      boule: piece(gSphere, 0xffffff),
+      halo: piece(gSphere, 0xffd9a0),
+      trainee: piece(gFaisceau, 0xffe9c4),
+    };
+    const { CHARGE, MONTEE, EN_L_AIR, CHUTE } = Obus.PHASES;
+    const HAUT = 1800; // hauteur du faisceau (il sort de l'écran)
+    const HAUT_ECLAT = 650; // hauteur de l'éclat dans le ciel (visible à l'écran)
+    const MUSEAU = 32; // hauteur du canon de la base
+    const regler = (m, vis, op) => {
+      m.visible = vis;
+      if (vis) m.material.opacity = Math.max(0, Math.min(1, op));
+    };
+    const colonne = (m, x, y0, y1, z, rayon) => {
+      m.position.set(x, y0, z);
+      m.scale.set(rayon, Math.max(1, y1 - y0), rayon);
+    };
+    return {
+      objet,
+      maj: (rec, o) => {
+        const t = o.age;
+        for (const m of Object.values(p)) m.visible = false;
+        const ps = Math.sin(t * 0.5) ** 2;
+        // 1) charge : la lueur grossit sur la base
+        if (t < CHARGE) {
+          const k = t / CHARGE;
+          p.lueur.position.set(o.departX, MUSEAU, o.departY);
+          p.lueur.scale.setScalar(10 + 26 * k);
+          regler(p.lueur, true, 0.2 + 0.6 * k);
+        }
+        // 2) montée : faisceau blanc + éclat dans le ciel
+        else if (t < CHARGE + MONTEE) {
+          const k = (t - CHARGE) / MONTEE;
+          p.lueur.position.set(o.departX, MUSEAU, o.departY);
+          p.lueur.scale.setScalar(34);
+          regler(p.lueur, true, 0.9);
+          colonne(p.faisceau, o.departX, MUSEAU, MUSEAU + HAUT * k, o.departY, 5);
+          regler(p.faisceau, true, 1);
+          if (k > 0.3) {
+            const f = (k - 0.3) / 0.7; // le faisceau perce le ciel : gros éclat + onde
+            p.eclat.position.set(o.departX, HAUT_ECLAT, o.departY);
+            p.eclat.scale.setScalar(30 + 90 * f);
+            regler(p.eclat, true, 0.5 + 0.5 * f);
+            p.ondeCiel.position.set(o.departX, HAUT_ECLAT, o.departY);
+            p.ondeCiel.scale.setScalar(40 + 220 * f);
+            regler(p.ondeCiel, true, 0.9 * (1 - f * 0.5));
+          }
+        }
+        // 3) en l'air : l'éclat et le faisceau s'estompent, le repère d'impact apparaît
+        else if (t < CHARGE + MONTEE + EN_L_AIR) {
+          const k = (t - CHARGE - MONTEE) / EN_L_AIR;
+          if (k < 0.5) {
+            const fondu = 1 - k / 0.5;
+            colonne(p.faisceau, o.departX, MUSEAU, MUSEAU + HAUT, o.departY, 4 * fondu + 1);
+            regler(p.faisceau, true, fondu);
+            p.eclat.position.set(o.departX, HAUT_ECLAT, o.departY);
+            p.eclat.scale.setScalar(120 + 80 * k);
+            regler(p.eclat, true, fondu * (0.75 + 0.25 * Math.sin(t * 1.3)));
+            p.ondeCiel.position.set(o.departX, HAUT_ECLAT, o.departY);
+            p.ondeCiel.scale.setScalar(260 + 200 * k);
+            regler(p.ondeCiel, true, 0.45 * fondu);
+          }
+        }
+        // 4) chute : la boule incandescente retombe du ciel (elle accélère) avec sa traînée
+        else {
+          const k = (t - CHARGE - MONTEE - EN_L_AIR) / CHUTE;
+          const tete = 10 + HAUT * (1 - k * k);
+          p.boule.position.set(o.cibleX, tete, o.cibleY);
+          p.boule.scale.setScalar(13 + 7 * k);
+          regler(p.boule, true, 1);
+          p.halo.position.copy(p.boule.position);
+          p.halo.scale.setScalar(30 + 16 * k);
+          regler(p.halo, true, 0.5);
+          colonne(p.trainee, o.cibleX, tete, tete + 550, o.cibleY, 7 + 4 * k);
+          regler(p.trainee, true, 0.55);
+        }
+        // repère d'impact, dès que l'obus est en l'air
+        if (t >= CHARGE + MONTEE) {
+          const q = Math.min(1, (t - CHARGE - MONTEE) / (EN_L_AIR + CHUTE));
+          p.cible.position.set(o.cibleX, 1.6, o.cibleY);
+          p.cible.scale.setScalar(ZoneDegats.RAYON * (0.5 + 0.5 * q));
+          regler(p.cible, true, 0.3 + 0.5 * ps);
+        }
+      },
+    };
+  }
+
+  // Petite explosion : boule de feu, point blanc, onde de choc au sol et étincelles
+  #explosion(x, y, taille, c = [255, 170, 60], longue = false) {
+    if (this.#effets.length > 70) return;
+    const duree = longue ? 40 : 26;
+    const additif = (couleurRGB) => new T.MeshBasicMaterial({ color: couleur(couleurRGB), transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const groupe = new T.Group();
+    groupe.position.set(x, 0, y);
+    const gSphere = geo('sph1', () => new T.SphereGeometry(1, 16, 12));
+    const boule = new T.Mesh(gSphere, additif(c));
+    const coeur = new T.Mesh(gSphere, additif([255, 255, 240]));
+    const onde = new T.Mesh(geo('ondeSol', () => new T.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2)), additif([255, 230, 180]));
+    onde.position.y = 1.5;
+    groupe.add(boule, coeur, onde);
+    const matEtincelle = additif([255, 220, 140]);
+    const etincelles = [];
+    const nb = Math.max(3, Math.round(Qualite.particules(longue ? 14 : 8)));
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + Math.random();
+      const v = (0.5 + Math.random()) * taille * 0.07;
+      const m = new T.Mesh(gSphere, matEtincelle);
+      m.scale.setScalar(Math.max(1.4, taille * 0.07));
+      groupe.add(m);
+      etincelles.push({ m, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (0.6 + Math.random()) * taille * 0.09 });
+    }
+    this.#scene.add(groupe);
+    this.#effets.push({ groupe, age: 0, duree, taille, boule, coeur, onde, etincelles, matEtincelle });
+  }
+
+  #majEffets(avancer) {
+    for (let i = this.#effets.length - 1; i >= 0; i--) {
+      const f = this.#effets[i];
+      if (avancer) f.age++;
+      const p = f.age / f.duree;
+      if (p >= 1) {
+        this.#scene.remove(f.groupe);
+        for (const m of [f.boule, f.coeur, f.onde]) m.material.dispose();
+        f.matEtincelle.dispose();
+        this.#effets.splice(i, 1);
+        continue;
+      }
+      const sortie = 1 - (1 - p) ** 3; // démarre vite, ralentit
+      f.boule.position.y = f.taille * (0.35 + 0.35 * sortie);
+      f.boule.scale.setScalar(f.taille * (0.3 + 0.8 * sortie));
+      f.boule.material.opacity = (1 - p) ** 1.4;
+      const c = Math.max(0, 1 - p * 3);
+      f.coeur.position.y = f.boule.position.y;
+      f.coeur.scale.setScalar(f.taille * 0.55 * (0.4 + c));
+      f.coeur.material.opacity = c;
+      f.onde.scale.setScalar(f.taille * (0.5 + 1.6 * sortie));
+      f.onde.material.opacity = 0.85 * (1 - p);
+      f.matEtincelle.opacity = 1 - p;
+      for (const e of f.etincelles) {
+        e.m.position.set(e.vx * f.age, Math.max(0.5, e.vy * f.age - 0.5 * 0.35 * f.age * f.age * (f.taille / 40)), e.vz * f.age);
+      }
+    }
+  }
+
   #majBarre(rec, b, camera) {
     const barre = rec.objet.userData.barre;
     barre.quaternion.copy(camera.quaternion);
     const part = Math.max(0, Math.min(1, b.pv / b.pvMax));
     barre.userData.plein.scale.x = barre.userData.largeur * part;
+  }
+
+  // Une entité qui disparaît en explosant : impact d'obus, obus de zone, tir ennemi, ennemi tué
+  #exploser(e) {
+    const feu = this.#style === 'nexus' || this.#style === 'multivers' ? [120, 235, 255] : [255, 170, 60];
+    if (e instanceof Obus) this.#explosion(e.cibleX, e.cibleY, ZoneDegats.RAYON * 0.85, [255, 210, 130], true);
+    else if (e instanceof Ennemi && e.pv <= 0) this.#explosion(e.x, e.y, Math.max(12, e.rayon * 1.5), e.rayon >= 30 ? [255, 120, 60] : feu, e.rayon >= 30);
+    else if (e instanceof Projectile && e.rayonZone > 0) this.#explosion(e.x, e.y, Math.max(14, e.rayonZone * 0.6), e.couleur ?? feu);
+    else if (e.constructor.name === 'TirEnnemi') this.#explosion(e.x, e.y, 14, [255, 160, 70]);
   }
 
   #synchroniser(jeu) {
@@ -657,6 +821,7 @@ class GestionRendu3D {
         this.#scene.remove(rec.objet);
         rec.objet.userData.nettoyer?.();
         if (rec.objet.userData.statique) rec.objet.geometry.dispose();
+        this.#exploser(e);
       }
       this.#entites.delete(e);
     }
@@ -734,6 +899,9 @@ class GestionRendu3D {
     const distance = DISTANCE_BASE / jeu.zoom;
     const c = Math.cos(this.inclinaison);
     this.#camera.position.set(Math.sin(this.azimut) * c * distance, Math.sin(this.inclinaison) * distance, Math.cos(this.azimut) * c * distance);
+    const secousse = Effets.decalage; // secousse d'écran : la caméra tremble autour de sa position
+    this.#camera.position.x += secousse.x * 3;
+    this.#camera.position.y += secousse.y * 3;
     this.#camera.lookAt(0, 0, 0);
     if (this.#scene.fog) {
       this.#scene.fog.near = distance * 1.1;
@@ -783,6 +951,7 @@ class GestionRendu3D {
     this.#placerCamera(jeu);
     this.#synchroniser(jeu);
     this.#dessinerAides(aides);
+    this.#majEffets(jeu.etat !== 'PAUSE');
     this.#renderer.render(this.#scene, this.#camera);
     return this.#renderer.domElement;
   }

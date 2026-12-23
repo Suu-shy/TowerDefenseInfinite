@@ -4,7 +4,18 @@ import Qualite from './Qualite.js';
 // les vitesses x10 / x50 ou 30 tourelles qui tirent en même temps ne saturent pas les haut-parleurs.
 
 const CLE_MUET = 'defendsLaBaseMuet';
+const CLE_VOLUME = 'defendsLaBaseVolume';
 const VOLUME_MASTER = 0.5;
+const NIVEAUX_VOLUME = [1, 0.7, 0.4, 0.15]; // facteurs appliqués au volume maître (bouton VOLUME du menu pause)
+
+function lireVolume() {
+  try {
+    const i = Number(localStorage.getItem(CLE_VOLUME));
+    return Number.isInteger(i) && i >= 0 && i < NIVEAUX_VOLUME.length ? i : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function lireMuet() {
   try {
@@ -19,6 +30,7 @@ class MoteurSon {
   #master = null;
   #bruit = null; // tampon de bruit blanc partagé
   #muet = lireMuet();
+  #niveauVolume = lireVolume();
   #dernier = {}; // nom -> dernier instant de lecture (ms)
   #voix = 0; // sons en cours (plafonné)
 
@@ -34,12 +46,30 @@ class MoteurSon {
     return this.#muet;
   }
 
+  // Volume en pourcentage (100, 70, 40, 15)
+  get volume() {
+    return Math.round(NIVEAUX_VOLUME[this.#niveauVolume] * 100);
+  }
+
+  #appliquerVolume() {
+    if (this.#master) this.#master.gain.value = this.#muet ? 0 : VOLUME_MASTER * NIVEAUX_VOLUME[this.#niveauVolume];
+  }
+
+  cyclerVolume() {
+    this.#niveauVolume = (this.#niveauVolume + 1) % NIVEAUX_VOLUME.length;
+    try {
+      localStorage.setItem(CLE_VOLUME, String(this.#niveauVolume));
+    } catch {}
+    this.#appliquerVolume();
+    this.jouer('clic'); // on entend tout de suite le nouveau niveau
+  }
+
   basculerMuet() {
     this.#muet = !this.#muet;
     try {
       localStorage.setItem(CLE_MUET, this.#muet ? '1' : '0');
     } catch {}
-    if (this.#master) this.#master.gain.value = this.#muet ? 0 : VOLUME_MASTER;
+    this.#appliquerVolume();
     if (!this.#muet) this.jouer('clic');
   }
 
@@ -49,7 +79,7 @@ class MoteurSon {
       if (!Contexte) return;
       this.#ctx = new Contexte();
       this.#master = this.#ctx.createGain();
-      this.#master.gain.value = this.#muet ? 0 : VOLUME_MASTER;
+      this.#appliquerVolume();
       const compresseur = this.#ctx.createDynamicsCompressor(); // évite la saturation quand tout tire en même temps
       this.#master.connect(compresseur);
       compresseur.connect(this.#ctx.destination);
@@ -150,6 +180,10 @@ class MoteurSon {
     obusLancement: [300, () => { this.#souffle(0.5, 300, 4000, 0.18, 'bandpass', 0, 3); this.#note(200, 1200, 0.45, 'sawtooth', 0.08); }],
     obusImpact: [300, () => { this.#souffle(0.9, 1400, 60, 0.4); this.#note(90, 28, 0.8, 'sine', 0.45); this.#note(150, 40, 0.5, 'sawtooth', 0.12); }],
     soldat: [200, () => this.#arpege([523, 784], 0.06, 0.08, 'square', 0.08)],
+    // Frappe orbitale : charge (ronronnement qui monte) -> départ -> sifflement de la chute -> impact
+    obusCharge: [300, () => { this.#note(70, 380, 0.4, 'sawtooth', 0.09); this.#note(140, 760, 0.4, 'sine', 0.08); this.#souffle(0.4, 200, 2400, 0.06, 'bandpass', 0, 4); }],
+    obusSifflement: [300, () => { this.#note(2600, 260, 0.38, 'sine', 0.1); this.#souffle(0.38, 5000, 500, 0.1, 'bandpass', 0, 5); }],
+    alerte: [1200, () => { this.#note(880, 880, 0.12, 'square', 0.09); this.#note(660, 660, 0.14, 'square', 0.09, 0.16); }],
 
     // Construction et interface
     poser: [40, () => { this.#note(this.#v(330), 330, 0.07, 'square', 0.1); this.#note(this.#v(660), 660, 0.1, 'square', 0.1, 0.06); this.#souffle(0.05, 1200, 400, 0.08); }],
@@ -159,6 +193,9 @@ class MoteurSon {
     surcharge: [200, () => { this.#note(150, 900, 0.5, 'sawtooth', 0.14); this.#note(300, 1800, 0.5, 'square', 0.06); this.#souffle(0.5, 400, 6000, 0.1, 'bandpass', 0, 2); }],
     refus: [120, () => { this.#note(190, 150, 0.12, 'square', 0.12); this.#note(150, 110, 0.16, 'square', 0.12, 0.1); }],
     clic: [30, () => this.#note(900, 700, 0.04, 'square', 0.06)],
+    survol: [25, () => this.#note(1250, 1250, 0.025, 'square', 0.03)],
+    vendre: [60, () => { this.#arpege([1319, 1760], 0.05, 0.1, 'square', 0.09); this.#souffle(0.06, 6000, 3000, 0.04, 'highpass'); }],
+    deblocage: [800, () => { this.#arpege([523, 659, 784, 1047, 1319, 1568], 0.07, 0.3, 'triangle', 0.14); this.#souffle(0.7, 3000, 9000, 0.05, 'highpass', 0.1); }],
     pause: [100, () => this.#arpege([660, 440], 0.07, 0.1, 'triangle', 0.12)],
     reprise: [100, () => this.#arpege([440, 660], 0.07, 0.1, 'triangle', 0.12)],
 

@@ -219,4 +219,3 @@ export const MONDES = {
   },
 };
 
-export const NB_MONDES = Object.keys(MONDES).length;

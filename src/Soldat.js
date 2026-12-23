@@ -1,12 +1,13 @@
 import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
+import Qualite from './Qualite.js';
 
-const VITESSE = 2.4;
-const PV = 40;
-const DELAI_COUP = 20; // frames entre deux coups donnés
+const VITESSE = 2.2;
+const PV = 22;
+const DELAI_COUP = 28; // frames entre deux coups donnés
 const DELAI_BLESSURE = 30; // frames entre deux blessures reçues
-const DEGATS_COUP = 5; // + 3 % des PV max de l'ennemi (reste utile en fin de partie)
+const DEGATS_COUP = 3; // + 1,5 % des PV max de l'ennemi (reste utile en fin de partie)
 
 // Petit soldat envoyé par la base améliorée : fonce sur l'ennemi le plus proche, le frappe et le ralentit.
 // Les ennemis ne le visent pas, mais le blessent quand ils le touchent ; à 0 PV il meurt.
@@ -57,7 +58,7 @@ export default class Soldat extends Entite {
       this.face = but.x >= this.x ? 1 : -1;
     }
     if (cible !== null && distanceMin <= this.rayon + cible.rayon + 1 && --this.#coup <= 0) {
-      cible.recevoirDegats(DEGATS_COUP + 0.03 * cible.pvMax);
+      cible.recevoirDegats(DEGATS_COUP + 0.015 * cible.pvMax);
       this.#coup = DELAI_COUP;
     }
     if (subis > 0 && --this.#blessure <= 0) {
@@ -65,8 +66,9 @@ export default class Soldat extends Entite {
       this.#blessure = DELAI_BLESSURE;
     }
     if (this.estMort) {
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
+      const nb = Qualite.particules(6);
+      for (let i = 0; i < nb; i++) {
+        const a = (i / nb) * Math.PI * 2;
         entites.push(new Particule(this.x, this.y, Math.cos(a) * 1.5, Math.sin(a) * 1.5, 16, [240, 240, 240]));
       }
     }

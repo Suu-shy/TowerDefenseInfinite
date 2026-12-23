@@ -5,8 +5,9 @@ import Obus from './Obus.js';
 import Onde from './Onde.js';
 import TirNexus from './TirNexus.js';
 import Son from './Son.js';
+import Effets from './Effets.js';
 import Qualite from './Qualite.js';
-import { AMELIORATIONS, BRANCHES, EFFETS, PAR_BRANCHE, PAR_ID } from './AmeliorationsNexus.js';
+import { BRANCHES, EFFETS, PAR_BRANCHE, PAR_ID } from './AmeliorationsNexus.js';
 
 const RAYON = 30;
 const DELAI_EPINES = 15; // frames entre deux ticks de l'aura de contact
@@ -99,10 +100,6 @@ export default class Nexus extends Tireur {
     return this.cadence / (this.surchargeActive ? 2 : 1);
   }
 
-  get nbDrones() {
-    return this.#drones.length;
-  }
-
   niveau(id) {
     return this.#niveaux[id] ?? 0;
   }
@@ -173,6 +170,8 @@ export default class Nexus extends Tireur {
     }
     this.#pv = Math.max(0, this.#pv - degats);
     Son.jouer('degatsBase');
+    Effets.secouer(2.5);
+    Effets.flasher(0.45);
     if (this.#pv === 0) this.detruire();
   }
 
@@ -294,7 +293,7 @@ export default class Nexus extends Tireur {
     const cible = this.#choisirZone(entites);
     if (cible === null) return; // chargée : part dès qu'un groupe est à portée
     entites.push(new Obus(this.x, this.y, cible.x + cible.vx * Obus.DUREE_VOL, cible.y + cible.vy * Obus.DUREE_VOL));
-    Son.jouer('obusLancement');
+    Son.jouer('obusCharge'); // le départ et la chute ont leurs propres sons (voir Obus)
     this.#chargeFrappe = 0;
   }
 

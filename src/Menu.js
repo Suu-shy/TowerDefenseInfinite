@@ -30,7 +30,10 @@ export default class Menu {
 
   constructor(surChoix) {
     if (surChoix) this.surChoix = surChoix;
-    if (Progression.vientDeDebloquer) this.#selection = 1; // on met en avant le mode Infini fraîchement débloqué
+    if (Progression.vientDeDebloquer) {
+      this.#selection = 1; // on met en avant le mode Infini fraîchement débloqué
+      Son.jouer('deblocage');
+    }
   }
 
   #verrouille(mode) {
@@ -61,6 +64,12 @@ export default class Menu {
     return { lignes: ['Un nouveau mode', 'est en préparation.'], info: 'BIENTÔT DISPONIBLE', bouton: '' };
   }
 
+  #choisir(index) {
+    if (index === this.#selection) return;
+    this.#selection = index;
+    Son.jouer('survol');
+  }
+
   #activer(index) {
     const mode = MODES_MENU[index];
     if (this.#verrouille(mode)) {
@@ -81,8 +90,8 @@ export default class Menu {
   appuyerTouche(touche) {
     const minuscule = touche.toLowerCase();
     const n = MODES_MENU.length;
-    if (touche === 'ArrowRight' || touche === 'ArrowDown') this.#selection = (this.#selection + 1) % n;
-    else if (touche === 'ArrowLeft' || touche === 'ArrowUp') this.#selection = (this.#selection + n - 1) % n;
+    if (touche === 'ArrowRight' || touche === 'ArrowDown') this.#choisir((this.#selection + 1) % n);
+    else if (touche === 'ArrowLeft' || touche === 'ArrowUp') this.#choisir((this.#selection + n - 1) % n);
     else if (touche === 'Enter' || touche === ' ') this.#activer(this.#selection);
     else if (touche >= '1' && touche <= String(n)) this.#activer(Number(touche) - 1);
     else if (minuscule === 'e') Rendu3D.basculer(); // rendu 2D <-> 3D
@@ -131,7 +140,7 @@ export default class Menu {
       const x = etroit ? x0 : x0 + i * (lc + ecart);
       const y = etroit ? y0 + i * (hc + ecart) : y0;
       this.#rects.push({ x, y, w: lc, h: hc });
-      if (mouseX >= x && mouseX <= x + lc && mouseY >= y && mouseY <= y + hc && (pmouseX !== mouseX || pmouseY !== mouseY)) this.#selection = i;
+      if (mouseX >= x && mouseX <= x + lc && mouseY >= y && mouseY <= y + hc && (pmouseX !== mouseX || pmouseY !== mouseY)) this.#choisir(i);
       this.#afficherCarte(mode, x, y, lc, hc, u, i === this.#selection);
     });
 
@@ -145,9 +154,9 @@ export default class Menu {
     fill(255, 255, 255, 140);
     textSize(9 * u);
     text('Clic ou flèches + Entrée   |   M : son   |   G : ' + Qualite.libelle, width / 2, height - 40 * u);
-    fill(255, 255, 255, Progression.toutDebloque && !Progression.histoireTerminee ? 200 : 70);
+    fill(255, 255, 255, 110);
     textSize(8 * u);
-    text('E : rendu ' + Rendu3D.libelle + '   |   U : tout débloquer (test)', width / 2, height - 22 * u);
+    text('E : rendu ' + Rendu3D.libelle + (Progression.toutDebloque && !Progression.histoireTerminee ? '   |   test : tout est débloqué' : ''), width / 2, height - 22 * u);
   }
 
   #afficherCarte(mode, x, y, l, h, u, choisie) {
