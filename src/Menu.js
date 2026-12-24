@@ -1,16 +1,16 @@
 import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI } from './Progression.js';
 import Qualite from './Qualite.js';
 import Son from './Son.js';
+import { lireNemesis } from './Roguelike.js';
 import Rendu3D from './Rendu3D.js';
 
 // Menu principal : Histoire, Infini et Roguelike (à venir).
 // L'Histoire est toujours jouable ; les autres modes se débloquent en finissant l'Histoire.
-// Pour brancher le futur Roguelike : passer `disponible: true` à son entrée dans MODES_MENU et gérer 'roguelike' dans sketch.js.
 
 const MODES_MENU = [
   { id: 'histoire', titre: 'HISTOIRE', couleur: [120, 230, 150], disponible: true, verrouillable: false },
   { id: 'infini', titre: 'INFINI', couleur: [190, 140, 255], disponible: true, verrouillable: true },
-  { id: 'roguelike', titre: 'ROGUELIKE', couleur: [255, 150, 90], disponible: false, verrouillable: true },
+  { id: 'roguelike', titre: 'ROGUELIKE', couleur: [255, 150, 90], disponible: true, verrouillable: true },
 ];
 
 function lireRecordInfini() {
@@ -61,7 +61,12 @@ export default class Menu {
         bouton: 'JOUER',
       };
     }
-    return { lignes: ['Un nouveau mode', 'est en préparation.'], info: 'BIENTÔT DISPONIBLE', bouton: '' };
+    const nemesis = lireNemesis();
+    return {
+      lignes: ['Les Serments :', 'chaque don a son', 'prix, et ton tueur', 'se souvient de toi.'],
+      info: nemesis ? 'Némésis en attente' : 'Aucune Némésis',
+      bouton: 'JOUER',
+    };
   }
 
   #choisir(index) {
@@ -94,7 +99,7 @@ export default class Menu {
     else if (touche === 'ArrowLeft' || touche === 'ArrowUp') this.#choisir((this.#selection + n - 1) % n);
     else if (touche === 'Enter' || touche === ' ') this.#activer(this.#selection);
     else if (touche >= '1' && touche <= String(n)) this.#activer(Number(touche) - 1);
-    else if (minuscule === 'e') Rendu3D.basculer(); // rendu 2D <-> 3D
+    else if (touche === 'Tab') Rendu3D.basculer(); // rendu 2D <-> 3D
     else if (minuscule === 'u') Progression.basculerDeblocageTest(); // test : tout débloquer (non sauvegardé)
   }
 
@@ -156,7 +161,7 @@ export default class Menu {
     text('Clic ou flèches + Entrée   |   M : son   |   G : ' + Qualite.libelle, width / 2, height - 40 * u);
     fill(255, 255, 255, 110);
     textSize(8 * u);
-    text('E : rendu ' + Rendu3D.libelle + (Progression.toutDebloque && !Progression.histoireTerminee ? '   |   test : tout est débloqué' : ''), width / 2, height - 22 * u);
+    text('Tab : rendu ' + Rendu3D.libelle + (Progression.toutDebloque && !Progression.histoireTerminee ? '   |   test : tout est débloqué' : ''), width / 2, height - 22 * u);
   }
 
   #afficherCarte(mode, x, y, l, h, u, choisie) {

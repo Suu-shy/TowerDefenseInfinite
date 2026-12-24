@@ -6,6 +6,7 @@ const CLE = 'defendsLaBaseProgression';
 
 export const DERNIER_MONDE_HISTOIRE = 3; // Monde 3 : le Nexus
 export const MONDE_INFINI = 4; // numéro du Mode Infini dans MONDES
+export const MONDE_ROGUELIKE = 5;
 
 function lire() {
   try {

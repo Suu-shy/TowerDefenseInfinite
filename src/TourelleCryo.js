@@ -17,6 +17,7 @@ export default class TourelleCryo extends Tourelle {
     this.rayonAnneau = 80;
     this.prixZone = 400;
     this.capacite = 'Givre : ralentit les ennemis';
+    this.viseUneCible = false;
     this.gelZone = 0; // Mode Infini : part de vitesse conservée par les ennemis de la portée dès le niveau 1 (0 = pas de gel de base)
   }
 

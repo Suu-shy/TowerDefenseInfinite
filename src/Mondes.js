@@ -41,6 +41,13 @@ function tirerDansPool(n, t) {
   return dispo[0][0];
 }
 
+// Roguelike « Les Serments » : ennemis possibles [classe, vague d'apparition]
+const POOL_SERMENTS = [
+  [Ennemi1, 1], [Rampant, 1], [Ennemi2, 3], [Ennemi3, 4], [Glitch, 5], [Colosse, 8], [Essaim, 9],
+  [Ennemi4, 11], [Regenerant, 13], [Fantome, 15],
+];
+const BOSS_FINAUX = [Titan, CoeurVolcan, Architecte];
+
 // Tout ce qui change d'un monde à l'autre : tourelles, ennemis, courbe des vagues, décor, règle spéciale.
 // `ennemi(n, tirage)` renvoie la CLASSE d'ennemi ; `boss(n)` renvoie { classe, nombre } ou null.
 export const MONDES = {
@@ -139,7 +146,9 @@ export const MONDES = {
       ['U', 'Acheter la moins chère'],
       ['C', 'Onglet suivant'],
       ['Q', 'Surcharge du Nexus'],
+      ['Espace', 'Lancer la vague'],
       ['V', 'Changer la vitesse'],
+      ['Tab', 'Rendu 2D / 3D'],
       ['P', 'Pause'],
       ['+ - 0', 'Zoom'],
       ['M', 'Son activé / coupé'],
@@ -201,7 +210,7 @@ export const MONDES = {
         ['Boss', 'Un boss toutes les 5 vagues, un méga-boss toutes les 25. Leur nombre et leur force montent sans fin.'],
       ],
     },
-    aide: [['Clic droit / Suppr', 'Vendre une tourelle'], ['S', 'Surcharge du Nexus'], ['C', 'Onglet du Nexus'], ['U (nav.)', 'Acheter Nexus']],
+    aide: [['Clic droit', 'Vendre (ou Suppr)'], ['S', 'Surcharge du Nexus'], ['C', 'Onglet du Nexus'], ['U (nav.)', 'Acheter Nexus']],
     vagues: {
       derniere: Infinity,
       facteurVie: (n) => (1 + 0.12 * (n - 1) + 0.006 * (n - 1) ** 2) * 1.03 ** Math.max(0, n - 10),
@@ -215,6 +224,44 @@ export const MONDES = {
       },
       // Mutateur : pas pendant les 3 premières vagues ni les vagues de boss, sinon 60 % de chances
       modificateur: (n) => (n < 4 || n % 5 === 0 || Math.random() < 0.4 ? null : MUTATEURS[Math.floor(Math.random() * MUTATEURS.length)]),
+    },
+  },
+  5: {
+    nom: 'ROGUELIKE : LES SERMENTS',
+    nomCourt: 'Roguelike',
+    intro: {
+      titre: 'LES SERMENTS',
+      entrees: [
+        ['Objectif', 'Survis à 20 vagues. La base tombe, la partie est finie.'],
+        ['Départ', 'Deux tourelles tirées au hasard. Les autres ne s\'obtiennent que par serment.'],
+        ['Serments', 'Après chaque vague : un don immédiat, contre un prix qui dure toute la partie. Tu peux refuser.'],
+        ['Némésis', 'L\'ennemi qui détruit ta base reçoit un nom et t\'attend à la vague 7 de la partie suivante. Abats-le pour un don sans prix.'],
+        ['Testament', 'En fin de partie, lègue un de tes dons à la suivante.'],
+      ],
+    },
+    fond: [52, 44, 62],
+    decor: 'multivers',
+    argentDepart: 140,
+    victoire: '',
+    roguelike: true,
+    placementLibre: true,
+    vente: true,
+    anneaux: [[90, 6], [150, 8], [215, 10]],
+    tourelles: () => [], // remplies par Roguelike.commencer()
+    aide: [['1 2 3 / 0', 'Signer / refuser'], ['Clic droit', 'Vendre (ou Suppr)']],
+    vagues: {
+      derniere: 20,
+      facteurVie: (n) => (1 + 0.19 * (n - 1) + 0.028 * (n - 1) ** 2) * 1.077 ** Math.max(0, n - 8),
+      delai: (n) => Math.max(14, Math.round(48 - 1.6 * n)),
+      nombre: (n) => Math.round(6 + 1.8 * n),
+      ennemi: (n, t) => {
+        const dispo = POOL_SERMENTS.filter(([, depuis]) => n >= depuis);
+        return dispo[Math.floor(t * dispo.length)][0];
+      },
+      boss: (n) => {
+        if (n === 20) return { classe: BOSS_FINAUX[Math.floor(Math.random() * 3)], nombre: 1 };
+        return n % 5 === 0 ? { classe: n === 5 ? Boss : n === 10 ? Golem : Gardien, nombre: 1 } : null;
+      },
     },
   },
 };

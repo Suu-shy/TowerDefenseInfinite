@@ -3,7 +3,7 @@ import Son from './src/Son.js';
 import Qualite from './src/Qualite.js';
 import Menu from './src/Menu.js';
 import Rendu3D from './src/Rendu3D.js';
-import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI } from './src/Progression.js';
+import Progression, { DERNIER_MONDE_HISTOIRE, MONDE_INFINI, MONDE_ROGUELIKE } from './src/Progression.js';
 
 // Police pixel Google Fonts, chargée avant le premier affichage (3 s max ; sans connexion : police par défaut)
 const lienPolice = document.createElement('link');
@@ -54,7 +54,7 @@ function nouveauJeu(monde, intro = true) {
 function lancerMode(mode) {
   if (mode === 'histoire') jeu = nouveauJeu(Progression.mondeReprise);
   else if (mode === 'infini') jeu = nouveauJeu(MONDE_INFINI);
-  // 'roguelike' : à brancher ici quand le mode existera
+  else if (mode === 'roguelike') jeu = nouveauJeu(MONDE_ROGUELIKE);
 }
 
 // Pause automatique si on change d'onglet ou de fenêtre pendant une partie
@@ -95,7 +95,16 @@ q5.mousePressed = function () {
   else jeu.cliquer();
 };
 
-q5.keyPressed = function () {
+// Clavier AZERTY : la rangée du haut donne & é " ' sans Maj. On lit la touche PHYSIQUE pour retrouver le chiffre.
+function lireTouche(e) {
+  const chiffre = /^(?:Digit|Numpad)([0-9])$/.exec(e?.code ?? '');
+  return chiffre && key.length === 1 ? chiffre[1] : key; // pavé numérique sans Verr. num. : on garde la flèche
+}
+
+q5.keyPressed = function (e) {
+  if (e?.ctrlKey || e?.metaKey || e?.altKey) return; // raccourcis du navigateur (Ctrl+1, Cmd+R...)
+  const touche = lireTouche(e);
+  if (key === 'Tab') e?.preventDefault(); // Tab sert au rendu 2D/3D, pas à changer le focus
   if (key.toLowerCase() === 'g') {
     Qualite.cycler(); // G : qualité graphique (AUTO / ÉLEVÉ / MOYEN / BAS), même en pause
     return;
@@ -105,12 +114,12 @@ q5.keyPressed = function () {
     return;
   }
   if (jeu === null) {
-    menu.appuyerTouche(key);
+    menu.appuyerTouche(touche);
     return;
   }
   if (key === 'Escape') {
     // En jeu : Échap met en pause ; en pause il reprend ; depuis l'intro ou une fin de partie, il ramène au menu
-    if (jeu.etat === 'NAVIGATION' || jeu.etat === 'CONSTRUCTION') jeu.mettreEnPause();
+    if (jeu.etat === 'NAVIGATION' || jeu.etat === 'CONSTRUCTION' || jeu.etat === 'PACTE') jeu.mettreEnPause();
     else if (jeu.etat === 'PAUSE') jeu.reprendre();
     else afficherMenu();
     return;
@@ -130,7 +139,8 @@ q5.keyPressed = function () {
       else afficherMenu();
     }
     else if (key.toLowerCase() === 'r') jeu = nouveauJeu(jeu.monde, false);
+    else jeu.appuyerTouche(touche); // testament du Roguelike
     return;
   }
-  jeu.appuyerTouche(key);
+  jeu.appuyerTouche(touche);
 };

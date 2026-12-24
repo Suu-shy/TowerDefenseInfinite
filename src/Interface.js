@@ -17,7 +17,10 @@ const AIDE_TOUCHES = [
   ['F', 'Remplir le type choisi'],
   ['Q W E R Z', 'Overcharge par type'],
   ['X', 'Toutes les Overcharge'],
+  ['Espace', 'Lancer la vague'],
+  ['C (survol)', 'Priorité de tir'],
   ['V', 'Changer la vitesse'],
+  ['Tab', 'Rendu 2D / 3D'],
   ['P', 'Pause'],
   ['+ - 0', 'Zoom'],
   ['M', 'Son activé / coupé'],
@@ -72,11 +75,17 @@ export default class Interface {
     return 40 * this.echelle;
   }
 
+  get boutonADroite() {
+    return this.panneauNexusGauche || this.nbCartes > 5;
+  }
+
   get positionBoutonModeX() {
+    if (this.boutonADroite) return width - MARGE * this.echelle - this.largeurBoutonMode;
     return MARGE * this.echelle;
   }
 
   get positionBoutonModeY() {
+    if (this.boutonADroite) return this.positionSurchargeY - this.hauteurBoutonMode - ECART * this.echelle;
     return height - this.hauteurBoutonMode - MARGE * this.echelle;
   }
 
@@ -174,6 +183,13 @@ export default class Interface {
 
   boutonQualiteSurvole() {
     return this.#sourisDans(this.positionPetitBoutonX(0), this.positionZoomY, this.largeurBoutonQualite, this.hauteurPetitBouton);
+  }
+
+  // La zone « Prochaine vague dans... » (ou « Préparation »), cliquable pour lancer la vague
+  compteAReboursSurvole() {
+    const u = this.echelle;
+    const dans = (y, h) => this.#sourisDans(width / 2 - 150 * u, y * u, 300 * u, h * u);
+    return dans(MARGE, 26) || dans(92, 30);
   }
 
   boutonModeSurvole() {
@@ -328,8 +344,10 @@ export default class Interface {
     if (this.modeNexus) this.#afficherNexus(jeu);
     if (jeu.etat === 'CONSTRUCTION') this.#afficherCartes(jeu); // le menu n'existe qu'en construction
     if (jeu.etat === 'PAUSE') this.#afficherPause();
-    if (jeu.etat === 'GAME_OVER') this.#afficherFin(jeu);
-    if (jeu.etat === 'VICTOIRE') this.#afficherVictoire(jeu);
+    if (jeu.etat === 'PACTE') jeu.run.afficherPacte();
+    if (jeu.run && (jeu.etat === 'GAME_OVER' || jeu.etat === 'VICTOIRE')) jeu.run.afficherFin(jeu.etat === 'VICTOIRE');
+    else if (jeu.etat === 'GAME_OVER') this.#afficherFin(jeu);
+    else if (jeu.etat === 'VICTOIRE') this.#afficherVictoire(jeu);
     if (jeu.etat === 'INTRO') this.#afficherIntro(jeu);
   }
 
@@ -345,17 +363,22 @@ export default class Interface {
     const u = this.echelle;
     const x = MARGE * u;
     const y = 96 * u;
-    const ligne = 14 * u;
+    // Mode Infini : la liste se resserre pour ne pas passer sous le panneau du Nexus
+    const place = this.panneauNexusGauche ? this.geoNexus.y - y - 10 * u : Infinity;
+    const ligne = Math.max(9 * u, Math.min(14 * u, place / lignes.length));
+    textSize(Math.min(9 * u, ligne - 2 * u));
+    textAlign(LEFT, TOP);
+    // Colonnes mesurées sur le texte : « [Q W E R Z I O J] » ne chevauche plus sa description
+    const colonne = Math.max(...lignes.map(([touche]) => textWidth('[' + touche + ']'))) + 8 * u;
+    const largeur = colonne + Math.max(...lignes.map(([, texte]) => textWidth(texte))) + 12 * u;
     noStroke();
     fill(0, 0, 0, 110);
-    rect(x - 6 * u, y - 6 * u, 250 * u, lignes.length * ligne + 12 * u);
-    textSize(9 * u);
-    textAlign(LEFT, TOP);
+    rect(x - 6 * u, y - 6 * u, largeur, lignes.length * ligne + 12 * u);
     lignes.forEach(([touche, texte], k) => {
       fill(255, 215, 80);
       text('[' + touche + ']', x, y + k * ligne);
       fill(215);
-      text(texte, x + 100 * u, y + k * ligne);
+      text(texte, x + colonne, y + k * ligne);
     });
   }
 
@@ -500,6 +523,11 @@ export default class Interface {
       textSize(9 * u);
       fill(150, 230, 170);
       text('Prochaine vague dans ' + vagues.secondesAvantVague + ' s', width / 2, 98 * u); // vague vidée : le compte à rebours tourne
+    }
+    if (jeu.secondesSautables > 0) {
+      textSize(8 * u);
+      fill(150, 230, 170, 190);
+      text('[ESPACE] ou clic : maintenant', width / 2, 112 * u);
     }
     const mutateur = vagues.modificateur; // Mode Infini : bandeau du modificateur de la vague
     if (mutateur !== null && vagues.numero > 0) {
@@ -898,7 +926,7 @@ export default class Interface {
     textSize(12 * u);
     text('INFINI : survis le plus longtemps possible', width / 2, height / 2 + 66 * u);
     fill(255, 150, 90);
-    text('ROGUELIKE : bientôt disponible', width / 2, height / 2 + 90 * u);
+    text('ROGUELIKE : les serments et ta Némésis', width / 2, height / 2 + 90 * u);
 
     fill(255, 255, 255, 170 + 85 * Math.sin(frameCount * 0.08));
     textSize(14 * u);

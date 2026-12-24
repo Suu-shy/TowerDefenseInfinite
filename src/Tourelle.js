@@ -1,5 +1,14 @@
 import Tireur from './Tourelle_base.js';
 import Son from './Son.js';
+import Ennemi from './Ennemi.js';
+
+// Priorité de tir : le plus proche de la tourelle, le plus avancé vers la base (en 0, 0), ou le plus de PV
+export const CIBLAGES = ['PROCHE', 'PREMIER', 'COSTAUD'];
+const SCORES = [
+  (e, t) => dist(t.x, t.y, e.x, e.y),
+  (e) => dist(0, 0, e.x, e.y),
+  (e) => -e.pv,
+];
 
 const NIVEAU_MAX = 5;
 const SURCHARGE_CADENCE = 0.4; // Overcharge : délai entre deux tirs x0,4 (soit 2,5x plus de tirs)
@@ -35,15 +44,43 @@ export default class Tourelle extends Tireur {
     this.chaleurParTir = 0; //   > 0 : chaleur ajoutée à chaque tir (gimmick du Monde 2)
     this.investi = prixBase; //   argent total dépensé pour cette tourelle (fixé par Jeu à l'achat, augmente avec les améliorations)
     this.emplacement = null; //   emplacement occupé (libéré à la revente)
+    this.bonus = { degats: 1, cadence: 1, brule: 0, givre: false }; // Roguelike : effets des serments
+    this.ciblage = 0; //   priorité de tir (fixé par Jeu à chaque frame)
+    this.viseUneCible = true; //   false pour les tourelles qui agissent sur toute leur zone
     this.capacite = ''; //   seconde capacité débloquée par le statut élite (décrite ici, codée dans creerProjectile/tirer)
   }
 
+  // L'ennemi à portée le mieux classé selon la priorité choisie
+  trouverCible(entites, exclue = null) {
+    const score = SCORES[this.ciblage];
+    let choix = null;
+    let meilleur = Infinity;
+    for (const e of entites) {
+      if (!(e instanceof Ennemi) || e.estMort || e === exclue) continue;
+      if (dist(this.x, this.y, e.x, e.y) > this.portee) continue;
+      const s = score(e, this);
+      if (s < meilleur) {
+        meilleur = s;
+        choix = e;
+      }
+    }
+    return choix;
+  }
+
   get cadenceEffective() {
-    return this.surcharge ? Math.max(2, Math.round(this.cadence * SURCHARGE_CADENCE)) : this.cadence;
+    const delai = this.cadence / this.bonus.cadence;
+    return Math.max(2, Math.round(this.surcharge ? delai * SURCHARGE_CADENCE : delai));
+  }
+
+  creerProjectile(cible) {
+    const projectile = super.creerProjectile(cible);
+    if (this.bonus.brule > 0) projectile.brule = this.degatsEffectifs * this.bonus.brule;
+    if (this.bonus.givre) projectile.ralentit = true;
+    return projectile;
   }
 
   get degatsEffectifs() {
-    const base = this.surcharge ? this.degats * SURCHARGE_DEGATS : this.degats;
+    const base = (this.surcharge ? this.degats * SURCHARGE_DEGATS : this.degats) * this.bonus.degats;
     return this.chaleurParTir > 0 ? base * (1 + (BONUS_CHAUD * this.#chaleur) / CHALEUR_MAX) : base;
   }
 

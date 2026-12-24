@@ -12,6 +12,8 @@ export default class Vagues {
   #compteur = 0;
   #mutateur = null; // Mode Infini : modificateur de la vague en cours (ou null)
 
+  multNombre = 1; // Roguelike : les serments gonflent les vagues
+
   constructor(profil) {
     this.#profil = profil;
   }
@@ -78,6 +80,16 @@ export default class Vagues {
     return this.#profil.ennemi(this.#numero, Math.random());
   }
 
+  // Entre deux vagues (rien à faire apparaître, pas après la finale) : on peut ne pas attendre
+  get peutAnticiper() {
+    return this.restants === 0 && !this.estVagueFinale && this.#compteur < COMPTE_A_REBOURS - 1;
+  }
+
+  // La vague partira à la prochaine frame (si le terrain est vide)
+  anticiper() {
+    if (this.peutAnticiper) this.#compteur = COMPTE_A_REBOURS - 1;
+  }
+
   // Test : annule les ennemis de la vague qui ne sont pas encore apparus
   abandonnerVague() {
     this.#aFaireApparaitre = 0;
@@ -97,7 +109,7 @@ export default class Vagues {
     this.#numero++;
     this.#compteur = 0;
     this.#mutateur = this.#profil.modificateur?.(this.#numero) ?? null;
-    this.#aFaireApparaitre = Math.round(this.#profil.nombre(this.#numero) * (this.#mutateur?.nombre ?? 1));
+    this.#aFaireApparaitre = Math.round(this.#profil.nombre(this.#numero) * (this.#mutateur?.nombre ?? 1) * this.multNombre);
     const boss = this.#profil.boss(this.#numero);
     this.#bossRestants = boss ? boss.nombre : 0;
     this.#classeBoss = boss ? boss.classe : null;

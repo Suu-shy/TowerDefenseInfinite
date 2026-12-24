@@ -16,6 +16,7 @@ export default class TourelleNova extends Tourelle {
     this.exigeTout = true; // zone accessible seulement quand tous les autres types sont complets
     this.capacite = 'Onde : ralentit de 50 %';
     this.sonTir = 'nova';
+    this.viseUneCible = false;
   }
 
   tirer(cible, entites) {

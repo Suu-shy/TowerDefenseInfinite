@@ -70,6 +70,16 @@ export default class Base extends Tireur {
     if (this.#niveau === 5) this.#bouclier = BOUCLIER_MAX;
   }
 
+  // Roguelike uniquement : les serments changent les PV max ou soignent
+  fortifier(delta) {
+    this.pvMax += delta;
+    this.#pv = Math.max(1, Math.min(this.pvMax, this.#pv + Math.max(0, delta)));
+  }
+
+  soigner(montant) {
+    this.#pv = Math.min(this.pvMax, this.#pv + montant);
+  }
+
   // [POO] Seul moyen d'endommager la base : méthode sécurisée
   recevoirDegats(degats) {
     if (this.estMort || degats <= 0) return;
