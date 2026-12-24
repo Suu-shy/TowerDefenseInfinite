@@ -8,6 +8,7 @@ import Son from './Son.js';
 import Effets from './Effets.js';
 import Qualite from './Qualite.js';
 import { BRANCHES, EFFETS, PAR_BRANCHE, PAR_ID } from './AmeliorationsNexus.js';
+import { sprite, plat, volume, trait, cercle, poly, reguliers, halo, ombre, jauge, teinter, rgb, dessinerBouclier, ENCRE } from './Art.js';
 
 const RAYON = 30;
 const DELAI_EPINES = 15; // frames entre deux ticks de l'aura de contact
@@ -352,114 +353,109 @@ export default class Nexus extends Tireur {
   }
 
   afficher() {
+    const ctx = drawingContext;
     const r = this.rayon;
     const progres = (this.#progression[0] + this.#progression[1] + this.#progression[2] + this.#progression[3]) / 4;
-    const effets = Qualite.niveau.effets;
-    push();
+    const couleur = [60 + 195 * progres, 160 + 55 * progres, 200 - 110 * progres];
+    const age = this.#age;
+    ctx.save();
 
     // Portée : un fin cercle toujours visible (on s'en sert pour viser les Artilleurs)
-    noFill();
-    stroke(120, 230, 255, 30);
-    strokeWeight(1);
-    circle(this.x, this.y, this.portee * 2);
+    ctx.strokeStyle = 'rgba(120,230,255,0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 7]);
+    ctx.lineDashOffset = -age * 0.15;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.portee, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ombre(ctx, this.x, this.y + 10, r * 1.6, r * 1.1);
 
     // Anneau des 4 branches : chaque quart se remplit avec les niveaux achetés dans la branche
-    strokeCap(SQUARE);
+    ctx.lineCap = 'round';
     BRANCHES.forEach((b, i) => {
-      const debut = -Math.PI / 2 + (i * Math.PI) / 2 + 0.06;
-      const fin = debut + Math.PI / 2 - 0.12;
-      noFill();
-      stroke(...b.couleur, 55);
-      strokeWeight(4);
-      arc(this.x, this.y, r * 2 + 26, r * 2 + 26, debut, fin);
-      if (this.#progression[i] > 0) {
-        stroke(...b.couleur, 240);
-        arc(this.x, this.y, r * 2 + 26, r * 2 + 26, debut, debut + (fin - debut) * this.#progression[i]);
-      }
+      const debut = -Math.PI / 2 + (i * Math.PI) / 2 + 0.14;
+      const fin = debut + Math.PI / 2 - 0.28;
+      const arc = (jusqua, largeur, style) => {
+        ctx.lineWidth = largeur;
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r + 13, debut, jusqua);
+        ctx.stroke();
+      };
+      arc(fin, 8, ENCRE);
+      arc(fin, 4.5, rgb(b.couleur, 0.25));
+      if (this.#progression[i] > 0) arc(debut + (fin - debut) * this.#progression[i], 4.5, rgb(b.couleur));
     });
 
-    // Épines : pointes autour du corps
+    // Épines : pointes de métal vivant autour du socle
     if (this.niveau('epines') > 0) {
-      noStroke();
-      fill(80, 205, 170, 200);
       const pointes = 6 + this.niveau('epines') * 2;
       for (let k = 0; k < pointes; k++) {
-        const a = (k / pointes) * Math.PI * 2 + this.#age * 0.01;
-        triangle(
-          this.x + Math.cos(a - 0.1) * (r + 1), this.y + Math.sin(a - 0.1) * (r + 1),
-          this.x + Math.cos(a + 0.1) * (r + 1), this.y + Math.sin(a + 0.1) * (r + 1),
-          this.x + Math.cos(a) * (r + 9), this.y + Math.sin(a) * (r + 9)
-        );
+        const a = (k / pointes) * Math.PI * 2 + age * 0.01;
+        plat(ctx, poly([
+          [this.x + Math.cos(a - 0.11) * (r - 1), this.y + Math.sin(a - 0.11) * (r - 1)],
+          [this.x + Math.cos(a) * (r + 10), this.y + Math.sin(a) * (r + 10)],
+          [this.x + Math.cos(a + 0.11) * (r - 1), this.y + Math.sin(a + 0.11) * (r - 1)],
+        ]), '#62e0b8', 1.4);
       }
     }
 
     // Surcharge : halo doré qui pulse
-    if (this.surchargeActive) {
-      noStroke();
-      fill(255, 215, 80, 40 + 30 * Math.sin(this.#age * 0.3));
-      circle(this.x, this.y, r * 3.4);
-    }
+    if (this.surchargeActive) halo(ctx, this.x, this.y, r * 2.8, [255, 210, 80], 0.7 + 0.2 * Math.sin(age * 0.3));
 
-    // Corps : hexagone qui tourne lentement, de plus en plus lumineux avec les achats
-    noStroke();
-    const couleur = [60 + 195 * progres, 160 + 55 * progres, 200 - 110 * progres];
-    if (effets) {
-      fill(...couleur, 45);
-      circle(this.x, this.y, r * 2.6);
-    }
-    fill(...couleur);
-    beginShape();
+    // Socle hexagonal et cœur de cristal, de plus en plus doré avec les achats
+    sprite(ctx, 'nexus:socle', r + 8, (c) => {
+      volume(c, reguliers(0, 4, r, 6), [52, 52, 92], 0, 4, r, 2.4);
+      volume(c, reguliers(0, 0, r, 6), [112, 118, 166], 0, 0, r, 2.4);
+      volume(c, reguliers(0, 0, r * 0.72, 6), [44, 46, 86], 0, 0, r * 0.72, 1.8);
+      for (let k = 0; k < 6; k++) plat(c, cercle(Math.cos((k * Math.PI) / 3) * r * 0.86, Math.sin((k * Math.PI) / 3) * r * 0.86, 2.2), '#9ff3ff', 1);
+    }, this.x, this.y);
+    halo(ctx, this.x, this.y, r * (1.25 + 0.5 * progres), couleur, 0.45 + 0.15 * Math.sin(age * 0.08));
     for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3 + this.#age * 0.004;
-      vertex(this.x + Math.cos(a) * r, this.y + Math.sin(a) * r);
+      const a = (k * Math.PI) / 3 + age * 0.004;
+      trait(ctx, [[this.x + Math.cos(a) * r * 0.5, this.y + Math.sin(a) * r * 0.5], [this.x + Math.cos(a) * r * 0.68, this.y + Math.sin(a) * r * 0.68]], rgb(couleur), 3, 0.8);
     }
-    endShape(CLOSE);
-    fill(14, 20, 44);
-    circle(this.x, this.y, r * 1.15);
-    fill(...couleur, 180 + 60 * Math.sin(this.#age * 0.08));
-    circle(this.x, this.y, r * 0.6);
 
     // Canon avec recul et flash
-    strokeCap(SQUARE);
     const recul = this.recul[0] * 5;
-    const long = r * 1.35 - recul;
-    stroke(235);
-    strokeWeight(7);
-    line(this.x, this.y, this.x + Math.cos(this.angle) * long, this.y + Math.sin(this.angle) * long);
-    stroke(...couleur);
-    strokeWeight(7);
-    line(this.x + Math.cos(this.angle) * (long - 5), this.y + Math.sin(this.angle) * (long - 5), this.x + Math.cos(this.angle) * long, this.y + Math.sin(this.angle) * long);
-    if (this.recul[0] > 0.6) {
-      noStroke();
-      fill(255, 240, 150, 230);
-      circle(this.x + Math.cos(this.angle) * (long + 5), this.y + Math.sin(this.angle) * (long + 5), 12 * this.recul[0]);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    sprite(ctx, 'nexus:canon', 46, (c) => {
+      volume(c, poly([[4, -6], [36, -4], [36, 4], [4, 6]]), [198, 206, 236], 20, 0, 7, 2);
+      volume(c, poly([[31, -6.5], [42, -5], [42, 5], [31, 6.5]]), [110, 225, 255], 36, 0, 7, 2);
+    }, -recul, 0);
+    if (this.recul[0] > 0.55) {
+      halo(ctx, 48 - recul, 0, 18 * this.recul[0], [120, 220, 255], 1);
+      halo(ctx, 48 - recul, 0, 8 * this.recul[0], [255, 255, 255], 1);
     }
+    ctx.restore();
+
+    const cy = this.y + Math.sin(age * 0.05) * 1.5;
+    const cristal = poly([[this.x, cy - 17], [this.x + 11, cy - 3], [this.x + 7, cy + 11], [this.x - 7, cy + 11], [this.x - 11, cy - 3]]);
+    volume(ctx, cristal, couleur, this.x, cy - 2, 14, 2.2);
+    trait(ctx, [[this.x, cy - 16], [this.x - 3, cy - 2], [this.x - 2, cy + 10]], rgb(teinter(couleur, 0.6), 0.9), 1.4);
+    trait(ctx, [[this.x - 10, cy - 3], [this.x - 3, cy - 2], [this.x + 10, cy - 3]], rgb(teinter(couleur, 0.6), 0.7), 1.2);
+    halo(ctx, this.x, cy - 2, 9 + 2 * Math.sin(age * 0.11), [255, 255, 255], 0.55);
 
     // Drones orbitaux
     this.#drones.forEach((_, i) => {
       const p = this.positionDrone(i);
-      noStroke();
-      fill(190, 150, 255, 60);
-      circle(p.x, p.y, 20);
-      fill(215, 190, 255);
-      quad(p.x, p.y - 6, p.x + 5, p.y, p.x, p.y + 6, p.x - 5, p.y);
+      ombre(ctx, p.x, p.y + 14, 9, 4, 0.7);
+      halo(ctx, p.x, p.y, 17, [170, 130, 255], 0.7);
+      for (const s of [-1, 1]) plat(ctx, poly([[p.x + s * 3, p.y - 3], [p.x + s * 12, p.y - 6 + Math.sin(age * 0.3 + i) * 3], [p.x + s * 4, p.y + 3]]), '#8d74d8', 1.3);
+      volume(ctx, cercle(p.x, p.y, 6), [216, 196, 255], p.x, p.y, 6, 1.6);
+      plat(ctx, cercle(p.x, p.y, 2.3), '#ff6ad5', 0.8);
     });
 
     // Bouclier
-    if (this.#bouclier > 0) {
-      noFill();
-      stroke(110, 200, 255, 60 + 160 * (this.#bouclier / this.bouclierMax));
-      strokeWeight(3);
-      circle(this.x, this.y, r * 2 + 44);
-    }
+    if (this.#bouclier > 0) dessinerBouclier(ctx, this.x, this.y, r + 22, this.#bouclier / this.bouclierMax);
 
     // Barre de vie (sous la base : les drones tournent au-dessus)
-    noStroke();
-    const haut = this.y + r + 24;
-    fill(60);
-    rect(this.x - r, haut, r * 2, 6);
-    fill(80, 220, 100);
-    rect(this.x - r, haut, r * 2 * (this.#pv / this.pvMax), 6);
-    pop();
+    const part = this.#pv / this.pvMax;
+    jauge(ctx, this.x - r, this.y + r + 25, r * 2, 6, part, part > 0.5 ? '#63e07a' : part > 0.25 ? '#ffd23f' : '#ff5466');
+    ctx.restore();
   }
 }

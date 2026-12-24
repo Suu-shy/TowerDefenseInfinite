@@ -1,4 +1,5 @@
 import Tourelle from './Tourelle.js';
+import { boite, volume, halo } from './Art.js';
 
 // Fille n°1 : polyvalente, triangle bleu marine de taille moyenne. 15 emplacements, anneau le plus éloigné.
 export default class TourelleCanon extends Tourelle {
@@ -29,28 +30,21 @@ export default class TourelleCanon extends Tourelle {
     if (this.estElite) this.planifierSecondTir(this.trouverCible(entites, cible) ?? cible);
   }
 
-  // Élite : deux canons jumelés avec recul alterné
-  dessinerTriangle(x, y, angle, taille) {
-    super.dessinerTriangle(x, y, angle, taille);
-    if (!this.estElite) return;
-    push();
-    translate(x, y);
-    rotate(angle);
-    strokeCap(SQUARE);
-    [-4, 4].forEach((decalage, i) => {
-      const recul = this.recul[i] * 3 * taille;
-      const bout = 20 * taille - recul;
-      stroke(70);
-      strokeWeight(5 * taille);
-      line(-recul, decalage * taille, bout, decalage * taille);
-      stroke(255, 200, 60);
-      line(bout - 4 * taille, decalage * taille, bout, decalage * taille);
-      if (this.recul[i] > 0.6) {
-        noStroke();
-        fill(255, 240, 150, 230);
-        circle(bout + 4 * taille, decalage * taille, 9 * taille * this.recul[i]);
-      }
+  // Gros canon crème ; l'élite en porte deux, qui reculent chacun leur tour
+  peindreTete(c, niveau, elite) {
+    if (!elite) this.peindreCanon(c, 4, 0, 27, 10);
+    else for (const s of [-1, 1]) this.peindreCanon(c, 4, s * 5.5, 27, 7.5, [86, 88, 122], [255, 200, 60]);
+    this.peindreDome(c, 12, niveau, elite, -1);
+  }
+
+  animer(ctx, recul) {
+    if (!this.estElite) {
+      super.animer(ctx, recul);
+      return;
+    }
+    [-5.5, 5.5].forEach((y, i) => {
+      const r = this.recul[i];
+      if (r > 0.55) halo(ctx, 36 - r * 5, y, 12 * r, [255, 220, 110], 1);
     });
-    pop();
   }
 }

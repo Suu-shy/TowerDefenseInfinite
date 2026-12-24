@@ -67,7 +67,7 @@ export default class Jeu {
     this.monde = monde; // numéro du monde (1, 2, 3 ou 4 = Mode Infini) : décide tourelles, ennemis, vagues et décor
     this.config = MONDES[monde];
     Progression.atteindreMonde(monde); // mode Histoire : on retient le monde le plus loin atteint
-    this.decor = new Decor(this.config.decor);
+    this.decor = new Decor(this.config.decor, this.config.fond);
     this.#etat = intro && this.config.intro ? 'INTRO' : 'NAVIGATION';
     this.#argent = this.config.argentDepart;
     this.#vitesse = 1;

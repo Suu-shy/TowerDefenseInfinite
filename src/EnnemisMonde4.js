@@ -1,4 +1,5 @@
 import Ennemi from './Ennemi.js';
+import { plat, volume, trait, oeil, cercle, ovale, poly, boite, halo, ENCRE } from './Art.js';
 
 // Mode Infini : deux ennemis qui n'existent nulle part ailleurs.
 //   Régénérant : se soigne en continu (les tirs trop faibles ne servent à rien)
@@ -24,17 +25,35 @@ export class Regenerant extends Ennemi {
     if (this.#age % DELAI_SOIN === 0) this.soigner(this.pvMax * PART_SOIN);
   }
 
-  afficher() {
-    const pulse = 1 + 0.12 * Math.sin(this.#age * 0.15);
-    noStroke();
-    fill(60, 200, 110, 70);
-    circle(this.x, this.y, this.rayon * 2.6 * pulse);
-    fill(45, 150, 85);
-    circle(this.x, this.y, this.rayon * 2);
-    fill(210, 255, 220); // croix de soin
-    rect(this.x - this.rayon * 0.2, this.y - this.rayon * 0.65, this.rayon * 0.4, this.rayon * 1.3);
-    rect(this.x - this.rayon * 0.65, this.y - this.rayon * 0.2, this.rayon * 1.3, this.rayon * 0.4);
-    this.afficherBarreVie();
+  get teinte() {
+    return [70, 180, 100];
+  }
+
+  // Le régénérant : une pousse tenace qui se soigne
+  peindre(c, r, image) {
+    const pas = [0, 1, 0, -1][image];
+    for (const s of [-1, 1]) volume(c, ovale(s * r * 0.45, r * 0.86 - Math.max(0, s * pas) * r * 0.18, r * 0.32, r * 0.2), [44, 110, 72], s * r * 0.45, r * 0.8, r * 0.3, 1.6);
+    for (const s of [-1, 1]) {
+      volume(c, ovale(s * r * 0.45, -r * 1.12 + pas * s * r * 0.06, r * 0.48, r * 0.24, s * -0.5), [130, 225, 90], s * r * 0.45, -r * 1.12, r * 0.45, 1.8);
+    }
+    trait(c, [[0, -r * 0.85], [0, -r * 1.15]], [44, 110, 72], r * 0.14, 1.2);
+    volume(c, cercle(0, 0, r), this.teinte, 0, 0, r, 2.2);
+    oeil(c, r * 0.0, -r * 0.3, r * 0.22);
+    oeil(c, r * 0.52, -r * 0.3, r * 0.22);
+    plat(c, poly([[r * 0.06, r * 0.14], [r * 0.3, r * 0.14], [r * 0.3, r * 0.0], [r * 0.5, r * 0.0], [r * 0.5, r * 0.14], [r * 0.74, r * 0.14], [r * 0.74, r * 0.36], [r * 0.5, r * 0.36], [r * 0.5, r * 0.6], [r * 0.3, r * 0.6], [r * 0.3, r * 0.36], [r * 0.06, r * 0.36]]), '#eafff0', 1.4);
+  }
+
+  animer(ctx, x, y, r) {
+    for (let k = 0; k < 2; k++) {
+      const v = (this.age * 0.018 + k * 0.5) % 1;
+      const px = x + (k ? r : -r) * 0.8;
+      const py = y - v * r * 1.4;
+      ctx.globalAlpha = 1 - v;
+      ctx.fillStyle = '#c4ffb8';
+      ctx.fillRect(px - 3, py - 1, 6, 2);
+      ctx.fillRect(px - 1, py - 3, 2, 6);
+      ctx.globalAlpha = 1;
+    }
   }
 }
 
@@ -61,15 +80,42 @@ export class Fantome extends Ennemi {
     super.recevoirDegats(degats, ignoreArmure);
   }
 
-  afficher() {
-    const alpha = this.enPhase ? 70 : 230;
-    noStroke();
-    fill(200, 190, 255, alpha);
-    circle(this.x, this.y - this.rayon * 0.2, this.rayon * 2);
-    rect(this.x - this.rayon, this.y - this.rayon * 0.2, this.rayon * 2, this.rayon * 1.1);
-    fill(40, 30, 80, alpha);
-    circle(this.x - this.rayon * 0.35, this.y - this.rayon * 0.3, this.rayon * 0.4);
-    circle(this.x + this.rayon * 0.35, this.y - this.rayon * 0.3, this.rayon * 0.4);
-    if (!this.enPhase) this.afficherBarreVie();
+  get teinte() {
+    return [190, 175, 255];
   }
+
+  get flotte() {
+    return true;
+  }
+
+  get rythme() {
+    return 0.1;
+  }
+
+  get opacite() {
+    return this.enPhase ? 0.28 : 1;
+  }
+
+  // Le fantôme : un drap qui ondule
+  peindre(c, r, image) {
+    const o = [0, 0.1, 0.2, 0.1][image] * r;
+    const drap = (ctx) => {
+      ctx.moveTo(-r, r * 0.75);
+      ctx.lineTo(-r, -r * 0.1);
+      ctx.bezierCurveTo(-r, -r * 1.45, r, -r * 1.45, r, -r * 0.1);
+      ctx.lineTo(r, r * 0.75);
+      for (let k = 0; k < 4; k++) {
+        const x = r - (k + 1) * r * 0.5;
+        ctx.quadraticCurveTo(x + r * 0.25, r * 0.75 + (k % 2 ? -o : o) + r * 0.38, x, r * 0.75);
+      }
+      ctx.closePath();
+    };
+    halo(c, 0, 0, r * 1.8, [140, 120, 255], 0.22);
+    volume(c, drap, this.teinte, 0, -r * 0.1, r * 1.1, 2.2);
+    for (const x of [0.02, 0.56]) plat(c, ovale(r * x, -r * 0.3, r * 0.17, r * 0.27), '#2a1a5a', 0);
+    plat(c, ovale(r * 0.32, r * 0.24, r * 0.14, r * 0.18), '#2a1a5a', 0);
+    for (const x of [-0.06, 0.48]) plat(c, cercle(r * x, -r * 0.4, r * 0.06), '#ffffff', 0);
+  }
+
+
 }

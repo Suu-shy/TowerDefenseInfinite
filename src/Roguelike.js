@@ -25,6 +25,7 @@ import { Rampant, Colosse, Golem, CoeurVolcan } from './EnnemisMonde2.js';
 import { Glitch, Bloc, Essaim, Gardien, Architecte } from './EnnemisMonde3.js';
 import { Regenerant, Fantome } from './EnnemisMonde4.js';
 import Son from './Son.js';
+import { panneau, titre } from './Art.js';
 
 export const VAGUE_NEMESIS = 7;
 const DELAI_CHOIX = 30; // frames : évite de signer par accident en finissant de cliquer sur le terrain
@@ -310,10 +311,8 @@ export default class Roguelike {
   }
 
   #carte(r, couleur, survol) {
-    fill(26, 22, 40, 245);
-    stroke(...couleur, survol ? 255 : 130);
-    strokeWeight(survol ? 4 : 2);
-    rect(r.x, r.y, r.l, r.h, 8 * this.#u);
+    const u = this.#u;
+    panneau(r.x, r.y - (survol ? 4 * u : 0), r.l, r.h + (survol ? 4 * u : 0), { accent: couleur, rayon: 12 * u, epais: survol ? 4 : 2, alpha: 0.98 });
     noStroke();
   }
 
@@ -331,9 +330,9 @@ export default class Roguelike {
     fill(8, 6, 18, 215);
     rect(0, 0, width, height);
     textAlign(CENTER, CENTER);
-    fill(255, 215, 80);
     textSize(26 * u);
-    text(gratuit ? (this.vengee ?? 'NÉMÉSIS').toUpperCase() + ' EST TOMBÉE' : 'CHOISIS UN SERMENT', width / 2, height / 2 - 208 * u);
+    titre(gratuit ? (this.vengee ?? 'NÉMÉSIS').toUpperCase() + ' EST TOMBÉE' : 'CHOISIS UN SERMENT', width / 2, height / 2 - 208 * u, [255, 215, 80], 3.5 * u);
+    noStroke();
     fill(200);
     textSize(10 * u);
     text(gratuit ? 'Prends ta récompense : aucun prix à payer.' : 'Le don est immédiat. Le prix dure jusqu\'à la fin.', width / 2, height / 2 - 172 * u);
@@ -384,9 +383,9 @@ export default class Roguelike {
     fill(8, 6, 18, 232);
     rect(0, 0, width, height);
     textAlign(CENTER, CENTER);
-    fill(...(victoire ? [120, 230, 150] : [240, 100, 100]));
     textSize(30 * u);
-    text(victoire ? 'TOUS SERMENTS TENUS' : 'LA BASE EST TOMBÉE', width / 2, height / 2 - 200 * u);
+    titre(victoire ? 'TOUS SERMENTS TENUS' : 'LA BASE EST TOMBÉE', width / 2, height / 2 - 200 * u, victoire ? [120, 230, 150] : [240, 100, 100], 4 * u);
+    noStroke();
     fill(255);
     textSize(12 * u);
     text('Vague ' + j.vagues.numero + ' / ' + j.vagues.derniere + '   |   ' + this.acquis.length + ' serments   |   record : ' + j.record, width / 2, height / 2 - 150 * u);

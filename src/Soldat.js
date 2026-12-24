@@ -2,6 +2,7 @@ import Entite from './Entite.js';
 import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
 import Qualite from './Qualite.js';
+import { plat, volume, trait, cercle, boite, ombre, jauge, ENCRE } from './Art.js';
 
 const VITESSE = 2.2;
 const PV = 22;
@@ -75,25 +76,22 @@ export default class Soldat extends Entite {
   }
 
   // Bonhomme filaire : tête, corps, bras et jambes qui s'agitent
+  // Petit chevalier : casque, cape verte et épée qui s'agite
   afficher() {
-    const pas = Math.sin(frameCount * 0.5 + this.baseX + this.x) * 4;
-    push();
-    translate(this.x, this.y);
-    stroke(120, 230, 170);
-    strokeWeight(2);
-    line(0, -5, 0, 3); // corps
-    line(-5, -2 + pas / 4, 5, -2 - pas / 4); // bras
-    line(0, 3, -pas, 10); // jambes
-    line(0, 3, pas, 10);
-    fill(255, 225, 170);
-    noStroke();
-    circle(0, -9, 8); // tête
-    if (this.#pv < PV) {
-      fill(60);
-      rect(-8, -19, 16, 3);
-      fill(80, 220, 100);
-      rect(-8, -19, 16 * (this.#pv / PV), 3);
-    }
-    pop();
+    const ctx = drawingContext;
+    const pas = Math.sin(frameCount * 0.5 + this.baseX + this.x) * 3;
+    const s = this.face ?? 1;
+    const x = this.x;
+    const y = this.y;
+    ombre(ctx, x, y + 10, 10, 4);
+    trait(ctx, [[x - 3, y + 4], [x - 3 - pas, y + 10]], '#4a3a6a', 3, 1);
+    trait(ctx, [[x + 3, y + 4], [x + 3 + pas, y + 10]], '#4a3a6a', 3, 1);
+    volume(ctx, boite(x - 6, y - 5, 12, 11, 4), [70, 205, 140], x, y, 8, 1.6);
+    volume(ctx, cercle(x, y - 9, 6), [205, 214, 235], x, y - 9, 6, 1.6);
+    plat(ctx, boite(x - 1 + s * 1, y - 10, 5 * s, 2.5, 1), ENCRE, 0);
+    trait(ctx, [[x + s * 7, y + 1], [x + s * (13 + pas * 0.4), y - 9 + pas]], '#f4f7ff', 2.4, 1.2);
+    trait(ctx, [[x + s * 5, y - 1], [x + s * 10, y + 2]], '#ffc94a', 2.4, 1);
+    plat(ctx, cercle(x - s * 6, y + 1, 4.5), '#ffc94a', 1.4);
+    if (this.#pv < PV) jauge(ctx, x - 8, y - 21, 16, 3, this.#pv / PV, '#7be86a');
   }
 }

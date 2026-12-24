@@ -5,6 +5,7 @@ import ZoneDegats from './ZoneDegats.js';
 import Soldat from './Soldat.js';
 import Son from './Son.js';
 import Effets from './Effets.js';
+import { sprite, plat, volume, trait, boite, cercle, ovale, poly, reguliers, halo, ombre, jauge, teinter, rgb, dessinerBouclier, ENCRE } from './Art.js';
 
 const PRIX_AMELIORATION = [500, 1000, 1800, 3000, 5000]; // 1 zone ; 2 obus ; 3 soldats ; 4 deuxième canon ; 5 bouclier
 const DESCRIPTIONS = ['Dégâts de zone', 'Artillerie : obus + zone', 'Soldat toutes les 8 s', 'Deuxième canon', 'Bouclier d\'énergie'];
@@ -189,119 +190,155 @@ export default class Base extends Tireur {
   }
 
   // Un canon (niv. 0-3) ou deux canons jumelés (niv. 4+), avec recul et flash au tir
+  // Un canon (niv. 0-3) ou deux canons jumelés (niv. 4+), avec recul et flash au tir
   afficherCanon() {
-    push();
-    strokeCap(SQUARE);
+    const ctx = drawingContext;
     const double = this.#niveau >= 4;
     const canons = double ? [this.angle, this.angle2] : [this.angle];
     canons.forEach((a, i) => {
       const cote = i === 0 ? 1 : -1;
-      const decalage = double ? 5 * cote : 0;
+      const decalage = double ? 5.5 * cote : 0;
       const recul = this.recul[i] * 5;
-      const long = this.rayon * 1.3 - recul;
-      const x0 = this.x - Math.sin(a) * decalage;
-      const y0 = this.y + Math.cos(a) * decalage;
-      stroke(double ? 200 : 240);
-      strokeWeight(double ? 6 : 8);
-      line(x0, y0, x0 + Math.cos(a) * long, y0 + Math.sin(a) * long);
-      if (double) {
-        stroke(255, 170, 60); // bouche orange
-        strokeWeight(8);
-        line(x0 + Math.cos(a) * (long - 5), y0 + Math.sin(a) * (long - 5), x0 + Math.cos(a) * long, y0 + Math.sin(a) * long);
+      ctx.save();
+      ctx.translate(this.x, this.y - 3);
+      ctx.rotate(a);
+      sprite(ctx, 'canonBase' + (double ? 2 : 1), 48, (c) => {
+        const h = double ? 8.5 : 11;
+        volume(c, boite(2, -h / 2, 34, h, h * 0.3), [84, 86, 120], 18, 0, h, 2);
+        volume(c, boite(31, -h / 2 - 2, 8, h + 4, 2), double ? [255, 168, 56] : [240, 196, 80], 34, 0, h, 2);
+        volume(c, boite(10, -h / 2 - 1, 5, h + 2, 1.5), [240, 196, 80], 12, 0, h, 1.6);
+      }, -recul, decalage);
+      if (this.recul[i] > 0.55) {
+        halo(ctx, 45 - recul, decalage, 19 * this.recul[i], [255, 180, 70], 1);
+        halo(ctx, 45 - recul, decalage, 9 * this.recul[i], [255, 250, 200], 1);
       }
-      if (this.recul[i] > 0.6) {
-        noStroke();
-        fill(255, 240, 150, 230);
-        circle(x0 + Math.cos(a) * (long + 5), y0 + Math.sin(a) * (long + 5), 12 * this.recul[i]);
-      }
+      ctx.restore();
     });
-    pop();
+    // La coupole qui porte les canons
+    sprite(ctx, 'coupole' + this.#niveau, 20, (c) => {
+      volume(c, cercle(0, 0, 13), PALETTE_BASE[this.#niveau], 0, 0, 13, 2.4);
+      c.beginPath();
+      c.arc(0, 0, 8, 0, Math.PI * 2);
+      c.lineWidth = 1.6;
+      c.strokeStyle = rgb(teinter(PALETTE_BASE[this.#niveau], 0.55));
+      c.stroke();
+      plat(c, reguliers(0, 0, 4.5, 5, -Math.PI / 2), '#ffe27a', 1.4);
+    }, this.x, this.y - 3);
   }
 
-  // Corps de la base : change à chaque amélioration (couleur + équipements cumulés)
-  #afficherCorps() {
-    const n = this.#niveau;
+  // Le donjon : muraille crénelée, toit à la couleur du niveau, et les équipements cumulés
+  #peindreCorps(c, n, abime) {
     const r = this.rayon;
-    push();
-    noStroke();
-    fill(...PALETTE_BASE[n]);
-    circle(this.x, this.y, r * 2);
-    if (n >= 1) { // zone : 4 plots blancs
-      fill(255, 255, 255, 210);
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        circle(this.x + Math.cos(a) * r * 0.82, this.y + Math.sin(a) * r * 0.82, 5);
-      }
+    const couleur = PALETTE_BASE[n];
+    if (n >= 2) { // artillerie : plate-forme octogonale cerclée d'orange
+      volume(c, reguliers(0, 3, r * 1.3, 8, Math.PI / 8), [112, 88, 92], 0, 0, r * 1.3, 2);
+      plat(c, reguliers(0, 1, r * 1.17, 8, Math.PI / 8), '#f0a040', 1.6);
     }
-    if (n >= 2) { // artillerie : plaque octogonale orange
-      noFill();
-      stroke(255, 170, 60);
-      strokeWeight(3);
-      beginShape();
-      for (let i = 0; i < 8; i++) vertex(this.x + Math.cos((i * Math.PI) / 4 + Math.PI / 8) * r * 1.12, this.y + Math.sin((i * Math.PI) / 4 + Math.PI / 8) * r * 1.12);
-      endShape(CLOSE);
+    // muraille (épaisseur visible en bas) et créneaux
+    volume(c, cercle(0, 5, r), [118, 108, 140], 0, 5, r, 2.6);
+    for (const a of [1.05, 1.57, 2.09]) plat(c, boite(Math.cos(a) * r * 0.9 - 2.5, Math.sin(a) * r * 0.9 + 1, 5, 6.5, 2.5), '#ffd873', 1.4);
+    volume(c, cercle(0, -2, r), [178, 170, 196], 0, -2, r, 2.4);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2 + 0.31;
+      volume(c, boite(Math.cos(a) * r * 0.9 - 4.5, Math.sin(a) * r * 0.9 - 6.5, 9, 9, 2), [204, 198, 220], Math.cos(a) * r, Math.sin(a) * r - 2, 6, 1.6);
+    }
+    volume(c, cercle(0, -2, r * 0.7), couleur, 0, -2, r * 0.7, 2.2);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      trait(c, [[Math.cos(a) * r * 0.46, Math.sin(a) * r * 0.46 - 2], [Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68 - 2]], rgb(teinter(couleur, -0.4)), 1.6);
+    }
+    if (abime >= 1) trait(c, [[-r * 0.95, -r * 0.1], [-r * 0.6, r * 0.08], [-r * 0.68, r * 0.4], [-r * 0.4, r * 0.62]], '#2a1c40', 2.2);
+    if (abime >= 2) {
+      trait(c, [[r * 0.9, -r * 0.42], [r * 0.52, -r * 0.3], [r * 0.6, r * 0.05], [r * 0.3, r * 0.3]], '#2a1c40', 2.2);
+      plat(c, poly([[r * 0.45, r * 0.72], [r * 0.78, r * 0.5], [r * 0.62, r * 0.9]]), '#2a1c40', 0);
     }
     if (n >= 3) { // soldats : 4 casernes aux points cardinaux
-      noStroke();
-      fill(110, 85, 60);
-      rectMode(CENTER);
       for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2;
-        rect(this.x + Math.cos(a) * r * 1.2, this.y + Math.sin(a) * r * 1.2, 11, 11, 2);
+        const x = Math.cos((i * Math.PI) / 2) * r * 1.34;
+        const y = Math.sin((i * Math.PI) / 2) * r * 1.34;
+        volume(c, boite(x - 7, y - 3, 14, 10, 2), [150, 112, 84], x, y, 8, 1.6);
+        volume(c, poly([[x - 9, y - 2], [x, y - 11], [x + 9, y - 2]]), [66, 190, 134], x, y - 5, 8, 1.6);
+        plat(c, boite(x - 2, y + 1, 4, 6, 1.5), '#2a1c40', 0);
       }
-      rectMode(CORNER);
     }
-    if (n >= 5) { // bouclier : couronne dorée
-      noFill();
-      stroke(255, 215, 90);
-      strokeWeight(2);
-      circle(this.x, this.y, r * 2 + 6);
+  }
+
+  #afficherCorps() {
+    const ctx = drawingContext;
+    const n = this.#niveau;
+    const r = this.rayon;
+    const part = this.#pv / this.pvMax;
+    const abime = part < 0.25 ? 2 : part < 0.6 ? 1 : 0;
+    ombre(ctx, this.x, this.y + 12, r * 1.55, r * 1.05);
+    sprite(ctx, 'base' + n + abime, r * 1.9, (c) => this.#peindreCorps(c, n, abime), this.x, this.y);
+    if (n >= 1) { // zone : 4 cristaux qui pulsent
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const x = this.x + Math.cos(a) * r * 1.02;
+        const y = this.y + Math.sin(a) * r * 1.02 - 6;
+        halo(ctx, x, y, 11, [190, 240, 255], 0.55 + 0.25 * Math.sin(frameCount * 0.08 + i));
+        plat(ctx, poly([[x, y - 8], [x + 4, y], [x, y + 4], [x - 4, y]]), '#dff8ff', 1.4);
+      }
     }
-    noStroke();
-    fill(25, 90, 70);
-    circle(this.x, this.y, r);
-    pop();
+  }
+
+  // Fanion au vent, et fumée quand ça va mal
+  #afficherDetails() {
+    const ctx = drawingContext;
+    const { x, y } = this;
+    const r = this.rayon;
+    const mx = x - r * 0.52;
+    const my = y - r * 0.5;
+    const vent = Math.sin(frameCount * 0.09) * 3;
+    trait(ctx, [[mx, my], [mx, my - 25]], '#e9e2f5', 2, 1.2);
+    plat(ctx, poly([[mx, my - 25], [mx + 8, my - 23 + vent * 0.5], [mx + 17, my - 21 + vent], [mx + 8, my - 17 + vent * 0.6], [mx, my - 15]]), '#ff5f72', 1.6);
+    const part = this.#pv / this.pvMax;
+    if (part >= 0.5) return;
+    for (let k = 0; k < (part < 0.25 ? 9 : 5); k++) {
+      const v = (frameCount * 0.012 + k * 0.29) % 1;
+      const sx = x + Math.sin(k * 3.1) * r * 0.6 + Math.sin(v * 5 + k) * 5;
+      const sy = y + Math.cos(k * 1.7) * r * 0.35 - v * 44;
+      ctx.globalAlpha = (1 - v) * 0.6;
+      plat(ctx, cercle(sx, sy, 4 + v * 7), '#4a3d5c', 0);
+      ctx.globalAlpha = 1;
+      if (part < 0.25 && v < 0.35) halo(ctx, sx, sy + 3, 7, [255, 120, 40], 1 - v * 2.5);
+    }
   }
 
   afficher() {
+    const ctx = drawingContext;
+    const r = this.rayon;
     this.#afficherCorps();
-    this.afficherCanon();
     if (this.#niveau >= 2) this.#afficherCharge();
-    if (this.#bouclier > 0) {
-      push();
-      noFill();
-      stroke(110, 200, 255, 60 + 160 * (this.#bouclier / BOUCLIER_MAX));
-      strokeWeight(3);
-      circle(this.x, this.y, this.rayon * 2 + 26);
-      pop();
-    }
-    if (this.#niveau >= 2 && this.#charge >= DELAI_OBUS) {
-      noStroke(); // obus prêt : la base brille
-      fill(255, 255, 255, 40 + 30 * Math.sin(frameCount * 0.2));
-      circle(this.x, this.y, this.rayon * 2.6);
-    }
+    this.#afficherDetails();
+    this.afficherCanon();
+    if (this.#niveau >= 5) halo(ctx, this.x, this.y, r * 2, [255, 210, 80], 0.2 + 0.06 * Math.sin(frameCount * 0.05));
+    if (this.#bouclier > 0) dessinerBouclier(ctx, this.x, this.y, r + 19, this.#bouclier / BOUCLIER_MAX);
+    if (this.#niveau >= 2 && this.#charge >= DELAI_OBUS) halo(ctx, this.x, this.y, r * 1.7, [255, 245, 220], 0.3 + 0.18 * Math.sin(frameCount * 0.2)); // obus prêt
 
-    const haut = this.y - this.rayon - 14;
-    noStroke();
-    fill(60);
-    rect(this.x - this.rayon, haut, this.rayon * 2, 6);
-    fill(80, 220, 100);
-    rect(this.x - this.rayon, haut, this.rayon * 2 * (this.#pv / this.pvMax), 6);
+    const haut = this.y - r - 23;
+    const part = this.#pv / this.pvMax;
+    jauge(ctx, this.x - r, haut, r * 2, 6, part, part > 0.5 ? '#63e07a' : part > 0.25 ? '#ffd23f' : '#ff5466');
 
-    // Petits points sous la base = son niveau d'amélioration
-    fill(255, 230, 120);
+    // Étoiles sous la base = son niveau d'amélioration
     for (let i = 0; i < this.#niveau; i++) {
-      circle(this.x + (i - (this.#niveau - 1) / 2) * 7, this.y + this.rayon + 8, 4);
+      plat(ctx, reguliers(this.x + (i - (this.#niveau - 1) / 2) * 8, this.y + r + 12, 3.8, 4), '#ffe680', 1.2);
     }
   }
 
   // Anneau orange qui se remplit pendant la charge de l'obus (plein = prêt)
   #afficherCharge() {
-    push();
-    noFill();
-    stroke(255, 170, 60, this.#charge >= DELAI_OBUS ? 255 : 160);
-    strokeWeight(3);
-    arc(this.x, this.y, this.rayon * 2 + 12, this.rayon * 2 + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.chargeObus);
-    pop();
+    const ctx = drawingContext;
+    const R = this.rayon * 1.3 + 7;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const [largeur, couleur] of [[6.5, ENCRE], [3, this.#charge >= DELAI_OBUS ? '#fff0c0' : '#ffab3d']]) {
+      ctx.lineWidth = largeur;
+      ctx.strokeStyle = couleur;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.chargeObus + 0.01);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }

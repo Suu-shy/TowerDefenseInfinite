@@ -2,9 +2,10 @@ import Son from './Son.js';
 import Qualite from './Qualite.js';
 import Rendu3D from './Rendu3D.js';
 import Effets from './Effets.js';
+import { panneau, bouton, titre, medaillon, jauge, iconePiece, iconeCoeur, iconeCrane } from './Art.js';
 import { BRANCHES, PAR_BRANCHE } from './AmeliorationsNexus.js';
 export const VITESSES = [1, 2, 3, 5, 10, 50]; // vitesses proposées (boutons + touche V)
-const GRIS_PANNEAU = [48, 50, 52]; // fond des boutons et cartes (gris mat, rectangles sans arrondi)
+const OR = [255, 205, 90];
 const MARGE = 16;
 const ECART = 8;
 
@@ -227,9 +228,8 @@ export default class Interface {
     const g = this.geoNexus;
     const nexus = jeu.base;
     const survol = this.nexusSurvole();
+    panneau(g.x - 3 * u, g.y - 3 * u, g.l + 6 * u, g.h + 6 * u, { rayon: 10 * u });
     noStroke();
-    fill(10, 12, 28, 220);
-    rect(g.x, g.y, g.l, g.h);
 
     // Onglets (un par branche) : la barre du bas montre la progression de la branche
     const largeurOnglet = g.l / BRANCHES.length;
@@ -239,7 +239,7 @@ export default class Interface {
       fill(actif ? color(b.couleur[0] * 0.45, b.couleur[1] * 0.45, b.couleur[2] * 0.45) : color(30, 32, 50));
       stroke(actif || (survol && survol.type === 'onglet' && survol.index === i) ? 255 : 90);
       strokeWeight(actif ? 2 : 1);
-      rect(x, g.y, largeurOnglet, g.hOnglet);
+      rect(x, g.y, largeurOnglet, g.hOnglet, 6 * u);
       noStroke();
       fill(...b.couleur);
       rect(x, g.y + g.hOnglet - 4 * u, largeurOnglet * nexus.progressionBranche(i), 4 * u);
@@ -264,7 +264,7 @@ export default class Interface {
       fill(survole && dispo && !maxi ? color(62, 66, 88) : color(34, 36, 54));
       stroke(survole && dispo && !maxi ? color(...couleur) : 62);
       strokeWeight(survole && dispo && !maxi ? 2 : 1);
-      rect(g.x + 3 * u, y + 2 * u, g.l - 6 * u, g.hLigne - 4 * u);
+      rect(g.x + 3 * u, y + 2 * u, g.l - 6 * u, g.hLigne - 4 * u, 7 * u);
       noStroke();
 
       textAlign(LEFT, TOP);
@@ -307,7 +307,7 @@ export default class Interface {
     fill(34, 36, 54);
     stroke(niv > 0 && (nexus.surchargePrete || nexus.surchargeActive) ? color(255, 215, 80) : survolPied ? 200 : 90);
     strokeWeight(nexus.surchargePrete || survolPied ? 2 : 1);
-    rect(g.x + 3 * u, yp + 2 * u, g.l - 6 * u, g.hPied - 4 * u);
+    rect(g.x + 3 * u, yp + 2 * u, g.l - 6 * u, g.hPied - 4 * u, 7 * u);
     noStroke();
     if (niv > 0) {
       fill(255, 215, 80, nexus.surchargeActive ? 200 : 90);
@@ -371,9 +371,8 @@ export default class Interface {
     // Colonnes mesurées sur le texte : « [Q W E R Z I O J] » ne chevauche plus sa description
     const colonne = Math.max(...lignes.map(([touche]) => textWidth('[' + touche + ']'))) + 8 * u;
     const largeur = colonne + Math.max(...lignes.map(([, texte]) => textWidth(texte))) + 12 * u;
+    panneau(x - 6 * u, y - 6 * u, largeur, lignes.length * ligne + 12 * u, { rayon: 8 * u, alpha: 0.78 });
     noStroke();
-    fill(0, 0, 0, 110);
-    rect(x - 6 * u, y - 6 * u, largeur, lignes.length * ligne + 12 * u);
     lignes.forEach(([touche, texte], k) => {
       fill(255, 215, 80);
       text('[' + touche + ']', x, y + k * ligne);
@@ -389,9 +388,8 @@ export default class Interface {
     const u = this.echelle;
     textSize(9 * u);
     textAlign(CENTER, CENTER);
+    panneau(width / 2 - (texte.length * 4.5 + 10) * u, 92 * u, (texte.length * 9 + 20) * u, 22 * u, { accent: OR, rayon: 7 * u });
     noStroke();
-    fill(0, 0, 0, 150);
-    rect(width / 2 - (texte.length * 4.5 + 10) * u, 92 * u, (texte.length * 9 + 20) * u, 22 * u);
     fill(255, 215, 80);
     text(texte, width / 2, 103 * u);
   }
@@ -410,9 +408,8 @@ export default class Interface {
     const ligne = 14 * u;
     const x = width - MARGE * u - largeur + 6 * u;
     const y = this.positionZoomY + this.hauteurPetitBouton + 26 * u;
+    panneau(x - 6 * u, y - 24 * u, largeur, 24 * u + lignes.length * ligne + 10 * u, { accent: [240, 80, 90], rayon: 8 * u, alpha: 0.85 });
     noStroke();
-    fill(70, 0, 0, 140);
-    rect(x - 6 * u, y - 24 * u, largeur, 24 * u + lignes.length * ligne + 10 * u);
     textSize(9 * u);
     textAlign(LEFT, TOP);
     fill(255, 110, 110);
@@ -434,20 +431,30 @@ export default class Interface {
   // En haut à gauche : argent, PV de la base, ennemis restants
   #afficherHud(jeu) {
     const u = this.echelle;
-    noStroke();
-    textAlign(LEFT, TOP);
+    const argent = 'Argent : ' + (jeu.argentInfini ? 'INFINI' : jeu.argent + ' $');
+    const ratio = jeu.base.pv / jeu.base.pvMax;
+    const pv = 'PV : ' + Math.ceil(jeu.base.pv) + ' / ' + jeu.base.pvMax;
+    const tx = MARGE * u + 27 * u;
 
     textSize(14 * u);
+    const largeur = Math.max(236 * u, tx + Math.max(textWidth(argent), textWidth(pv)) + 6 * u);
+    panneau(7 * u, 7 * u, largeur, 82 * u, { rayon: 10 * u });
+    iconePiece(MARGE * u + 9 * u, MARGE * u + 7 * u, 9 * u);
+    iconeCoeur(MARGE * u + 9 * u, 49 * u, 8 * u, ratio > 0.35 ? [240, 80, 110] : [255, 60, 60]);
+    iconeCrane(MARGE * u + 9 * u, 75 * u, 8 * u);
+
+    noStroke();
+    textAlign(LEFT, TOP);
     fill(255, 215, 80);
-    text('Argent : ' + (jeu.argentInfini ? 'INFINI' : jeu.argent + ' $'), MARGE * u, MARGE * u);
+    text(argent, tx, MARGE * u);
+    fill(ratio > 0.35 ? color(130, 240, 160) : color(255, 110, 110));
+    text(pv, tx, 40 * u);
+    jauge(drawingContext, tx, 57 * u, largeur - tx - 10 * u, 5 * u, ratio, ratio > 0.5 ? '#63e07a' : ratio > 0.25 ? '#ffd23f' : '#ff5466');
 
-    const ratio = jeu.base.pv / jeu.base.pvMax;
-    fill(ratio > 0.35 ? color(120, 230, 150) : color(240, 100, 100));
-    text('PV : ' + Math.ceil(jeu.base.pv) + ' / ' + jeu.base.pvMax, MARGE * u, 42 * u);
-
+    noStroke();
     textSize(11 * u);
-    fill(225);
-    text('Ennemis restants : ' + jeu.ennemisRestants, MARGE * u, 70 * u);
+    fill(225, 220, 245);
+    text('Ennemis restants : ' + jeu.ennemisRestants, tx, 70 * u);
   }
 
   // En haut au milieu : numéro de la vague
@@ -493,55 +500,57 @@ export default class Interface {
     textAlign(CENTER, CENTER);
     textSize(38 * u);
     noStroke();
-    fill(0, 0, 0, 150 * alpha);
-    text(this.#banniere.texte, width / 2 + 3 * u, height * 0.26 + 3 * u - glisse);
-    fill(...this.#banniere.couleur, 255 * alpha);
-    text(this.#banniere.texte, width / 2, height * 0.26 - glisse);
+    const y = height * 0.26 - glisse;
+    const demi = (textWidth(this.#banniere.texte) / 2 + 40 * u) * Math.min(1, age / 12);
+    const ctx = drawingContext;
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.9;
+    const d = ctx.createLinearGradient(width / 2 - demi - 60 * u, 0, width / 2 + demi + 60 * u, 0);
+    d.addColorStop(0, 'rgba(28,20,51,0)');
+    d.addColorStop(0.18, 'rgba(28,20,51,0.85)');
+    d.addColorStop(0.82, 'rgba(28,20,51,0.85)');
+    d.addColorStop(1, 'rgba(28,20,51,0)');
+    ctx.fillStyle = d;
+    ctx.fillRect(width / 2 - demi - 60 * u, y - 34 * u, (demi + 60 * u) * 2, 68 * u);
+    ctx.fillStyle = 'rgba(' + this.#banniere.couleur + ',0.9)';
+    for (const bord of [-34, 31]) ctx.fillRect(width / 2 - demi, y + bord * u, demi * 2, 3 * u);
+    ctx.restore();
+    titre(this.#banniere.texte, width / 2, y, this.#banniere.couleur, 4 * u, 255 * alpha);
   }
 
   #afficherVague(jeu) {
     const u = this.echelle;
     const vagues = jeu.vagues;
-    noStroke();
-    fill(255);
-    textAlign(CENTER, TOP);
+    const prepa = 'Préparation' + (jeu.ennemisRestants === 0 ? ' : ' + vagues.secondesAvantVague + ' s' : '');
+    const nom = vagues.numero === 0 ? prepa : 'Vague ' + vagues.numero + (Number.isFinite(vagues.derniere) ? ' / ' + vagues.derniere : ''); // Mode Infini : pas de total
     textSize(18 * u);
-    if (vagues.numero === 0) text('Préparation' + (jeu.ennemisRestants === 0 ? ' : ' + vagues.secondesAvantVague + ' s' : ''), width / 2, MARGE * u);
-    else text('Vague ' + vagues.numero + (Number.isFinite(vagues.derniere) ? ' / ' + vagues.derniere : ''), width / 2, MARGE * u); // Mode Infini : pas de total
+    const alerte = vagues.estVagueFinale ? OR : vagues.estVagueBoss ? [240, 80, 90] : null;
+    const l = textWidth(nom) + 34 * u;
+    panneau(width / 2 - l / 2, 9 * u, l, 32 * u, { accent: alerte, rayon: 9 * u });
+    textAlign(CENTER, TOP);
+    titre(nom, width / 2, MARGE * u, [255, 255, 255], 2 * u);
     textSize(11 * u);
-    if (vagues.estVagueFinale) {
-      fill(255, 215, 80);
-      text('VAGUE FINALE', width / 2, 44 * u);
-    } else if (vagues.estVagueBoss) {
-      fill(180, 0, 0);
-      text('BOSS', width / 2, 44 * u);
-    }
+    if (vagues.estVagueFinale) titre('VAGUE FINALE', width / 2, 46 * u, [255, 215, 80], 1.6 * u);
+    else if (vagues.estVagueBoss) titre('BOSS', width / 2, 46 * u, [255, 90, 90], 1.6 * u);
     textSize(8 * u);
-    fill(200, 200, 200, 150);
-    text(jeu.config.nom, width / 2, 64 * u);
+    titre(jeu.config.nom, width / 2, 64 * u, [215, 208, 235], 1.2 * u);
     if (vagues.numero > 0 && !vagues.estVagueFinale && jeu.ennemisRestants === 0) {
       textSize(9 * u);
-      fill(150, 230, 170);
-      text('Prochaine vague dans ' + vagues.secondesAvantVague + ' s', width / 2, 98 * u); // vague vidée : le compte à rebours tourne
+      titre('Prochaine vague dans ' + vagues.secondesAvantVague + ' s', width / 2, 98 * u, [150, 240, 180], 1.4 * u); // vague vidée : le compte à rebours tourne
     }
     if (jeu.secondesSautables > 0) {
       textSize(8 * u);
-      fill(150, 230, 170, 190);
-      text('[ESPACE] ou clic : maintenant', width / 2, 112 * u);
+      titre('[ESPACE] ou clic : maintenant', width / 2, 112 * u, [150, 240, 180], 1.2 * u);
     }
     const mutateur = vagues.modificateur; // Mode Infini : bandeau du modificateur de la vague
     if (mutateur !== null && vagues.numero > 0) {
       textSize(9 * u);
-      fill(255, 170, 60);
-      text(mutateur.nom + ' : ' + mutateur.desc, width / 2, 80 * u);
+      titre(mutateur.nom + ' : ' + mutateur.desc, width / 2, 80 * u, [255, 180, 70], 1.4 * u);
     }
   }
 
   #dessinerBouton(x, y, largeur, hauteur, actif, survole) {
-    fill(actif ? color(95, 100, 110) : color(...GRIS_PANNEAU));
-    stroke(actif || survole ? 255 : 120);
-    strokeWeight(2);
-    rect(x, y, largeur, hauteur);
+    bouton(x, y, largeur, hauteur, { actif, survole, rayon: 7 * this.echelle });
     noStroke();
   }
 
@@ -639,21 +648,19 @@ export default class Interface {
       const surcharge = jeu.surcharges[i];
       const debloquee = jeu.estComplet(i);
       const x = this.positionCarteX(i, total);
-      fill(...GRIS_PANNEAU);
-      stroke(debloquee && (surcharge.prete || surcharge.active) ? color(...modele.couleur) : 90);
-      strokeWeight(debloquee && (surcharge.prete || survolee === i) ? 2 : 1);
-      rect(x, y, l, h);
+      const pret = debloquee && (surcharge.prete || surcharge.active);
+      panneau(x, y, l, h, { accent: pret ? modele.couleur : null, rayon: 7 * u, epais: surcharge.prete || survolee === i ? 3 : 2 });
       noStroke();
       if (debloquee) {
-        fill(...modele.couleur, surcharge.active ? 200 : 90);
-        rect(x, y + h - 4 * u, l * surcharge.progression, 4 * u);
+        fill(...modele.couleur, surcharge.active ? 110 : 45);
+        rect(x + 2 * u, y + 2 * u, Math.max(0, l - 4 * u) * surcharge.progression, h - 4 * u, 5 * u);
       }
       fill(debloquee ? 255 : 130);
       textAlign(CENTER, CENTER);
       textSize(9 * u);
       let libelle = 'OVERCHARGE ' + Math.min(jeu.nbPosees(i), jeu.seuil(i)) + '/' + jeu.seuil(i);
       if (debloquee) libelle = surcharge.active ? 'ACTIF !' : surcharge.prete ? 'OVERCHARGE [' + touches[i] + ']' : 'Recharge...';
-      text(libelle, x + l / 2, y + h / 2 - 2 * u);
+      text(libelle, x + l / 2, y + h / 2);
     }
   }
 
@@ -670,36 +677,36 @@ export default class Interface {
       const complet = jeu.estPlein(i);
       const choisie = i === jeu.indexModele;
 
-      fill(...GRIS_PANNEAU);
-      stroke(choisie ? color(...modele.couleur) : verrou ? 70 : 120);
-      strokeWeight(choisie ? 3 : 1);
-      rect(x, y, this.largeurCarte, this.hauteurCarte);
-
-      modele.dessinerTriangle(x + 26 * u, y + this.hauteurCarte / 2, -Math.PI / 2, 0.9 * u);
+      panneau(x, y, this.largeurCarte, this.hauteurCarte, { accent: choisie ? modele.couleur : null, rayon: 9 * u, epais: 3, alpha: verrou ? 0.82 : 0.96 });
+      const k = Math.min(1, this.largeurCarte / (168 * u)); // 1 = carte pleine largeur
+      const cxIcone = x + 26 * u * k;
+      const tx = x + 52 * u * k;
+      medaillon(cxIcone, y + this.hauteurCarte / 2, 20 * u * k, modele.couleur, verrou ? 0.55 : 1);
+      modele.dessinerTriangle(cxIcone, y + this.hauteurCarte / 2 + 2 * u * k, -Math.PI / 2, 0.78 * u * k);
       noStroke();
 
       textAlign(LEFT, TOP);
       fill(255);
-      textSize(11 * u);
-      text(modele.nom, x + 52 * u, y + 8 * u);
+      textSize(11 * u * k);
+      text(modele.nom, tx, y + 8 * u);
       textAlign(RIGHT, TOP);
-      fill(150);
-      textSize(9 * u);
+      fill(165);
+      textSize(9 * u * k);
       text('[' + (i + 1) + ']', x + this.largeurCarte - 6 * u, y + 6 * u);
       textAlign(LEFT, TOP);
 
-      textSize((verrou ? 10 : 13) * u);
+      textSize((verrou ? 10 : 13) * u * k);
       fill(complet ? 150 : jeu.argent >= prix || jeu.argentInfini ? color(120, 230, 150) : color(240, 100, 100));
-      text(complet ? 'COMPLET' : verrou ? (jeu.zoneDebloquable(i) ? 'ZONE ' + prix + ' $' : 'TOUT ACHETER') : prix + ' $', x + 52 * u, y + 26 * u);
+      text(complet ? 'COMPLET' : verrou ? (jeu.zoneDebloquable(i) ? (k < 0.85 ? '' : 'ZONE ') + prix + ' $' : k < 0.85 ? 'BLOQUÉ' : 'TOUT ACHETER') : prix + ' $', tx, y + 27 * u);
 
-      textSize(9 * u);
+      textSize(9 * u * k);
       const elite = jeu.eliteDisponible(i); // type complet et tout au max : une tourelle peut passer élite
       fill(elite ? color(255, 215, 80) : 210);
       let compte = jeu.nbPosees(i) + ' / ' + modele.maximum;
-      if (verrou) compte = 'Verrouillée';
-      else if (elite) compte = 'ELITE DISPO !';
-      else if (jeu.elites[i]) compte += ' - ELITE';
-      text(compte, x + 52 * u, y + 48 * u);
+      if (verrou) compte = k < 0.85 ? 'Fermée' : 'Verrouillée';
+      else if (elite) compte = k < 0.85 ? 'ELITE !' : 'ELITE DISPO !';
+      else if (jeu.elites[i]) compte += k < 0.85 ? ' E' : ' - ELITE';
+      text(compte, tx, y + 48 * u);
     }
   }
 
@@ -746,34 +753,29 @@ export default class Interface {
   #afficherPause() {
     const u = this.echelle;
     noStroke();
-    fill(0, 0, 0, 150);
+    fill(14, 8, 30, 160);
     rect(0, 0, width, height);
-    fill(255, 215, 80);
+    const r0 = this.#rectBoutonPause(0);
+    const bas = this.#rectBoutonPause(this.boutonsPause.length - 1);
+    panneau(width / 2 - 215 * u, r0.y - 92 * u, 430 * u, bas.y + bas.h - r0.y + 148 * u, { accent: OR, rayon: 16 * u });
     textAlign(CENTER, CENTER);
     textSize(28 * u);
-    const r0 = this.#rectBoutonPause(0);
-    text('PAUSE', width / 2, r0.y - 52 * u);
+    titre('PAUSE', width / 2, r0.y - 50 * u, [255, 215, 80], 3 * u);
 
     const survole = this.pauseSurvole();
     if (survole !== -1 && survole !== this.selectionPause && (pmouseX !== mouseX || pmouseY !== mouseY)) {
       this.selectionPause = survole; // la souris prend la main
       Son.jouer('survol');
     }
-    this.boutonsPause.forEach((bouton, i) => {
+    this.boutonsPause.forEach((choix, i) => {
       const r = this.#rectBoutonPause(i);
       const choisi = i === this.selectionPause;
       const alerte = this.confirmationPause === i;
-      noStroke();
-      fill(...(alerte ? [120, 50, 50] : choisi ? [72, 76, 90] : GRIS_PANNEAU));
-      rect(r.x, r.y, r.w, r.h);
-      noFill();
-      stroke(...(alerte ? [255, 120, 110] : choisi ? [255, 215, 80] : [90, 92, 96]));
-      strokeWeight((choisi ? 3 : 1.5) * u);
-      rect(r.x, r.y, r.w, r.h);
+      bouton(r.x, r.y, r.w, r.h, { actif: false, survole: choisi, accent: alerte ? [255, 110, 100] : OR, rayon: 9 * u });
       noStroke();
       fill(alerte ? color(255, 160, 150) : choisi ? color(255, 215, 80) : 225);
       textSize(12 * u);
-      text(bouton.libelle, r.x + r.w / 2, r.y + r.h / 2 + 1);
+      text(choix.libelle, r.x + r.w / 2, r.y + r.h / 2 - 1);
     });
     const dernier = this.#rectBoutonPause(this.boutonsPause.length - 1);
     fill(255, 255, 255, 140);
@@ -814,17 +816,12 @@ export default class Interface {
     const y = Math.max(8 * u, (height - hauteur) / 2);
 
     noStroke();
-    fill(0, 0, 0, 195);
+    fill(14, 8, 30, 185);
     rect(0, 0, width, height);
-    fill(16, 18, 34, 245);
-    stroke(255, 215, 80);
-    strokeWeight(3);
-    rect(x, y, largeur, hauteur, 6);
-    noStroke();
-    fill(255, 215, 80);
+    panneau(x, y, largeur, hauteur, { accent: OR, rayon: 16 * u, epais: 3, alpha: 0.98 });
     textAlign(CENTER, TOP);
     textSize(22 * u);
-    text(intro.titre, width / 2, y + marge);
+    titre(intro.titre, width / 2, y + marge, [255, 215, 80], 3 * u);
 
     textAlign(LEFT, TOP);
     textSize(10 * u);
@@ -849,12 +846,14 @@ export default class Interface {
   #afficherFin(jeu) {
     const u = this.echelle;
     noStroke();
-    fill(0, 0, 0, 170);
+    fill(14, 8, 30, 170);
     rect(0, 0, width, height);
-    fill(255);
+    panneau(width / 2 - 320 * u, height / 2 - 92 * u, 640 * u, 244 * u, { accent: [240, 80, 100], rayon: 16 * u, epais: 3 });
     textAlign(CENTER, CENTER);
     textSize(32 * u);
-    text('BASE DÉTRUITE', width / 2, height / 2 - 40 * u);
+    titre('BASE DÉTRUITE', width / 2, height / 2 - 40 * u, [255, 110, 120], 4 * u);
+    noStroke();
+    fill(255);
     textSize(14 * u);
     text('Tu as atteint la vague ' + jeu.vagues.numero, width / 2, height / 2 + 20 * u);
     text('Appuie sur R ou Entrée pour rejouer', width / 2, height / 2 + 54 * u);
@@ -872,12 +871,13 @@ export default class Interface {
     }
     const u = this.echelle;
     noStroke();
-    fill(0, 0, 0, 170);
+    fill(14, 8, 30, 170);
     rect(0, 0, width, height);
-    fill(255, 215, 80);
+    panneau(width / 2 - 340 * u, height / 2 - 122 * u, 680 * u, 246 * u, { accent: OR, rayon: 16 * u, epais: 3 });
     textAlign(CENTER, CENTER);
     textSize(30 * u);
-    text('MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u);
+    titre('MONDE ' + jeu.monde + ' TERMINÉ !', width / 2, height / 2 - 70 * u, [255, 215, 80], 4 * u);
+    noStroke();
     fill(255);
     textSize(12 * u);
     text(jeu.config.victoire, width / 2, height / 2 - 24 * u);
@@ -908,9 +908,9 @@ export default class Interface {
     }
 
     textAlign(CENTER, CENTER);
-    fill(255, 215, 80);
     textSize(38 * u);
-    text('FÉLICITATIONS !', width / 2, height / 2 - 130 * u);
+    titre('FÉLICITATIONS !', width / 2, height / 2 - 130 * u, [255, 215, 80], 5 * u);
+    noStroke();
     fill(255);
     textSize(13 * u);
     text('Tu as terminé le mode Histoire.', width / 2, height / 2 - 78 * u);

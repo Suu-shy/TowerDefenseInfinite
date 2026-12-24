@@ -1,6 +1,7 @@
 import Tireur from './Tourelle_base.js';
 import Son from './Son.js';
 import Ennemi from './Ennemi.js';
+import { sprite, plat, volume, trait, cercle, boite, reguliers, halo, ombre, jauge, teinter, rgb, ENCRE } from './Art.js';
 
 // Priorité de tir : le plus proche de la tourelle, le plus avancé vers la base (en 0, 0), ou le plus de PV
 export const CIBLAGES = ['PROCHE', 'PREMIER', 'COSTAUD'];
@@ -177,90 +178,103 @@ export default class Tourelle extends Tireur {
     this.portee *= GAIN_PORTEE;
   }
 
-  // Triangle centré sur (x, y), pointe tournée vers `angle` ; `taille` = échelle (1 = taille réelle)
-  dessinerTriangle(x, y, angle, taille) {
-    const demiLongueur = (this.longueur * taille) / 2;
-    const demiLargeur = (this.largeur * taille) / 2;
-    push();
-    translate(x, y);
-    rotate(angle);
-    if (this.#elite) {
-      stroke(255, 225, 60); // élite : contour jaune
-      strokeWeight(3);
-      strokeJoin(ROUND);
-    } else {
-      noStroke();
-    }
-    fill(...this.couleur);
-    triangle(demiLongueur, 0, -demiLongueur, -demiLargeur, -demiLongueur, demiLargeur);
-    this.#detailsNiveau(demiLongueur, demiLargeur);
-    pop();
+  // ---------- Affichage ----------
+  // La tête de la tourelle centrée sur (x, y), tournée vers `angle` ; `taille` = échelle (1 = taille réelle)
+  dessinerTriangle(x, y, angle, taille, recul = 0) {
+    const ctx = drawingContext;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(taille, taille);
+    const cle = 'tete:' + this.nom + ':' + this.#niveau + (this.#elite ? 'e' : '');
+    sprite(ctx, cle, this.longueur > 40 ? 42 : 34, (c) => this.peindreTete(c, this.#niveau, this.#elite), -recul * 5, 0);
+    this.animer(ctx, recul);
+    if (this.#elite) this.dessinerElite(1);
+    ctx.restore();
   }
 
-  // Détails cumulés : niv. 2 = liseré clair, niv. 4 = propulseurs arrière, niv. 5 = noyau lumineux + contour doré
-  #detailsNiveau(dl, dw) {
-    const n = this.#niveau;
-    if (n >= 2) {
-      fill(...this.couleur.map((c) => c + (255 - c) * 0.55));
-      noStroke();
-      triangle(dl * 0.6, 0, -dl * 0.45, -dw * 0.4, -dl * 0.45, dw * 0.4);
-    }
-    if (n >= 4) {
-      fill(...this.couleur.map((c) => c * 0.55));
-      noStroke();
-      rect(-dl - 4, -dw - 2, 8, 6, 2);
-      rect(-dl - 4, dw - 4, 8, 6, 2);
-    }
-    if (n >= 5) {
-      noStroke();
-      fill(255, 255, 255, 220);
-      circle(0, 0, 6);
-    }
-    if (this.#elite) this.dessinerElite((dl * 2) / this.longueur);
+  // Peint la tête (pointée vers la droite) : redéfini par chaque fille
+  peindreTete(c, niveau, elite) {
+    volume(c, cercle(0, 0, 11), this.couleur, 0, 0, 11);
   }
 
-  // Redéfini par chaque fille : forme propre à son statut élite (repère déjà tourné vers la cible, `t` = échelle)
+  // Un canon vu du dessus, avec sa bague de bouche
+  peindreCanon(c, x, y, longueur, epaisseur, couleur = [86, 88, 122], bague = this.couleur) {
+    volume(c, boite(x, y - epaisseur / 2, longueur, epaisseur, epaisseur * 0.3), couleur, x + longueur / 2, y, epaisseur, 1.8);
+    volume(c, boite(x + longueur - 4, y - epaisseur / 2 - 1.5, 5.5, epaisseur + 3, 1.6), bague, x + longueur - 2, y, epaisseur, 1.8);
+  }
+
+  // Dôme central commun : liseré (niv. 2), plaques (niv. 3), rivets (niv. 4), noyau (niv. 5 = dessiné par animer)
+  peindreDome(c, r, niveau, elite, x = 0) {
+    if (niveau >= 3) for (const s of [-1, 1]) volume(c, boite(x - 7, s * r - 3.5, 13, 7, 2.5), teinter(this.couleur, -0.3), x, s * r, 7, 1.6);
+    volume(c, cercle(x, 0, r), this.couleur, x, 0, r, 2.2);
+    if (niveau >= 2) {
+      c.beginPath();
+      c.arc(x, 0, r * 0.62, 0, Math.PI * 2);
+      c.lineWidth = 1.5;
+      c.strokeStyle = rgb(teinter(this.couleur, 0.55));
+      c.stroke();
+    }
+    if (niveau >= 4) for (let k = 0; k < 4; k++) plat(c, cercle(x + Math.cos(k * 1.57 + 0.78) * r * 0.78, Math.sin(k * 1.57 + 0.78) * r * 0.78, 1.5), '#fff6dd', 0.8);
+    if (elite) plat(c, reguliers(x, 0, r * 0.42, 5), '#ffd84a', 1.4);
+    else plat(c, cercle(x, 0, r * 0.3), ENCRE, 0);
+  }
+
+  // Effets propres à un type, dessinés chaque image dans le repère tourné (mis à l'échelle)
+  animer(ctx, recul) {
+    if (this.#niveau >= 5 && !this.#elite) halo(ctx, 0, 0, 9, [255, 255, 255], 0.75);
+    if (recul > 0.55) {
+      const bout = (this.longueur * 0.9 + 6) - recul * 5;
+      halo(ctx, bout, 0, 15 * recul, [255, 190, 80], 1);
+      halo(ctx, bout, 0, 7 * recul, [255, 250, 200], 1);
+    }
+  }
+
+  // Redéfini par chaque fille : animation propre à son statut élite (repère déjà tourné vers la cible)
   dessinerElite(t) {}
+
+  // Partie fixe (ne tourne pas) : ombre, socle à la couleur du type (doré pour l'élite) et pierres de niveau
+  afficherSocle() {
+    const niveau = this.#niveau;
+    const elite = this.#elite;
+    const r = this.rayon;
+    sprite(drawingContext, 'socle:' + this.nom + ':' + niveau + (elite ? 'e' : '') + Math.round(r), r + 16, (c) => {
+      ombre(c, 0, 6, r + 9, r + 3);
+      volume(c, reguliers(0, 2.5, r + 3, 8, Math.PI / 8), [74, 68, 100], 0, 2, r + 3, 2);
+      volume(c, reguliers(0, 0, r + 2, 8, Math.PI / 8), [156, 148, 176], 0, 0, r + 3, 1.8);
+      c.beginPath();
+      c.arc(0, 0, r - 1.5, 0, Math.PI * 2);
+      c.lineWidth = 3;
+      c.strokeStyle = elite ? '#ffd84a' : rgb(this.couleur);
+      c.stroke();
+      for (let i = 0; i < niveau; i++) plat(c, reguliers((i - (niveau - 1) / 2) * 6.5, r + 8, 3, 4), elite ? '#ffb52e' : '#ffe680', 1.2);
+    }, this.x, this.y);
+  }
 
   // Halo pulsant pendant l'Overcharge
   afficherAura() {
-    noStroke();
-    fill(...this.couleur, 70);
-    circle(this.x, this.y, this.rayon * 3.2 * (1 + 0.15 * Math.sin(frameCount * 0.3)));
+    const p = Math.sin(frameCount * 0.3);
+    halo(drawingContext, this.x, this.y, this.rayon * 2.7 * (1 + 0.1 * p), this.couleur, 0.6 + 0.15 * p);
+    for (let k = 0; k < 3; k++) {
+      const a = frameCount * 0.12 + k * 2.1;
+      halo(drawingContext, this.x + Math.cos(a) * (this.rayon + 9), this.y + Math.sin(a) * (this.rayon + 9), 5, this.couleur, 1);
+    }
   }
 
   afficher() {
     if (this.surcharge) this.afficherAura();
-    this.dessinerTriangle(this.x, this.y, this.angle, 1);
-    this.afficherNiveau();
+    this.afficherSocle();
+    this.dessinerTriangle(this.x, this.y, this.angle, 1, this.recul[0]);
     if (this.chaleurParTir > 0) this.#afficherChaleur();
   }
 
   // Petite jauge sous les points de niveau : jaune -> rouge, rouge clignotant = surchauffe
   #afficherChaleur() {
-    const largeur = 26;
-    if (this.#chaleur > 50) {
-      noStroke();
-      fill(255, 80, 40, ((this.#chaleur - 50) / 50) * 70); // halo rouge : tourelle chaude = tourelle puissante
-      circle(this.x, this.y, this.rayon * 3);
-    }
-    const x = this.x - largeur / 2;
-    const y = this.y + this.rayon + 13;
-    noStroke();
-    fill(40);
-    rect(x, y, largeur, 4);
+    const ctx = drawingContext;
     const ratio = this.#chaleur / CHALEUR_MAX;
-    if (this.#surchauffe) fill(255, 60, 60, 120 + 130 * Math.abs(Math.sin(frameCount * 0.3)));
-    else fill(255, 220 - 160 * ratio, 60);
-    rect(x, y, largeur * ratio, 4);
-  }
-
-  // Petits points sous la tourelle = son niveau
-  afficherNiveau() {
-    noStroke();
-    fill(this.#elite ? color(255, 215, 80) : color(255, 230, 120));
-    for (let i = 0; i < this.#niveau; i++) {
-      circle(this.x + (i - (this.#niveau - 1) / 2) * 7, this.y + this.rayon + 7, 4);
-    }
+    if (this.#chaleur > 50) halo(ctx, this.x, this.y, this.rayon * 2.1, [255, 70, 30], (ratio - 0.5) * 1.2); // tourelle chaude = tourelle puissante
+    const clignote = this.#surchauffe ? 0.55 + 0.45 * Math.abs(Math.sin(frameCount * 0.3)) : 1;
+    const couleur = this.#surchauffe ? rgb([255, 60, 60], clignote) : rgb([255, 220 - 160 * ratio, 60]);
+    jauge(ctx, this.x - 13, this.y + this.rayon + 13, 26, 3.5, ratio, couleur);
   }
 }

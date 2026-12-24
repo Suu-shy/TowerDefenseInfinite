@@ -5,6 +5,7 @@ import Particule from './Particule.js';
 import Son from './Son.js';
 import Qualite from './Qualite.js';
 import Effets from './Effets.js';
+import { halo, plat, cercle } from './Art.js';
 
 const CHARGE = 24; // frames : la base se charge (lueur)
 const MONTEE = 10; // frames : le laser blanc part vers le ciel
@@ -64,10 +65,14 @@ export default class Obus extends Entite {
   }
 
   // Rayon lumineux vertical (halo translucide + cœur blanc)
+  // Rayon lumineux vertical (halo doré + cœur blanc)
   #rayon(x, yHaut, yBas, alpha, epaisseur) {
     strokeCap(SQUARE);
-    stroke(255, 255, 255, alpha * 0.3);
-    strokeWeight(epaisseur * 3);
+    stroke(255, 170, 70, alpha * 0.25);
+    strokeWeight(epaisseur * 4.5);
+    line(x, yHaut, x, yBas);
+    stroke(255, 225, 150, alpha * 0.55);
+    strokeWeight(epaisseur * 2.2);
     line(x, yHaut, x, yBas);
     stroke(255, 255, 255, alpha);
     strokeWeight(epaisseur);
@@ -110,6 +115,8 @@ export default class Obus extends Entite {
       const p = (t - CHARGE - MONTEE - EN_L_AIR) / CHUTE;
       const tete = this.cibleY - HAUTEUR * (1 - p * p);
       this.#rayon(this.cibleX, tete - 500, tete, 255, 4);
+      halo(drawingContext, this.cibleX, tete, 30, [255, 190, 90], 1);
+      plat(drawingContext, cercle(this.cibleX, tete, 9), '#fff6d8', 2);
     }
     pop();
   }

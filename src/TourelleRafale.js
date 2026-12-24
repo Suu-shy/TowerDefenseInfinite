@@ -1,4 +1,5 @@
 import Tourelle from './Tourelle.js';
+import { volume, boite, cercle, teinter, halo } from './Art.js';
 
 // Fille n°3 : courte portée, tir très rapide, triangle turquoise court et large.
 // 8 emplacements, anneau intermédiaire.
@@ -15,15 +16,25 @@ export default class TourelleRafale extends Tourelle {
     this.sonTir = 'rafale';
   }
 
-  // Élite : trois canons en éventail
+  // Deux tubes courts et un chargeur tambour ; l'élite en aligne trois en éventail, givrés
+  peindreTete(c, niveau, elite) {
+    if (elite) {
+      for (const a of [-0.42, 0.42]) {
+        c.save();
+        c.rotate(a);
+        this.peindreCanon(c, 4, 0, 17, 5, [96, 120, 160], [180, 235, 255]);
+        c.restore();
+      }
+      this.peindreCanon(c, 4, 0, 20, 5, [96, 120, 160], [180, 235, 255]);
+    } else {
+      for (const s of [-1, 1]) this.peindreCanon(c, 4, s * 4, 21, 5.5);
+    }
+    volume(c, cercle(-9, 0, 6.5), teinter(this.couleur, -0.35), -9, 0, 6.5, 1.8);
+    this.peindreDome(c, 10, niveau, elite);
+  }
+
   dessinerElite(t) {
-    stroke(210, 245, 255);
-    strokeWeight(3 * t);
-    strokeCap(SQUARE);
-    for (const a of [-0.35, 0, 0.35]) line(6 * t, 0, 6 * t + Math.cos(a) * 14 * t, Math.sin(a) * 14 * t);
-    noStroke();
-    fill(140, 220, 255, 200);
-    circle(-6 * t, 0, 9 * t);
+    halo(drawingContext, -9 * t, 0, 10 * t, [140, 220, 255], 0.55 + 0.25 * Math.sin(frameCount * 0.25));
   }
 
   // Élite : chaque tir ralentit l'ennemi touché (sa barre de vie devient bleue)

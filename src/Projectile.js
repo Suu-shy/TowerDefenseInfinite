@@ -3,6 +3,7 @@ import Ennemi from './Ennemi.js';
 import Particule from './Particule.js';
 import Son from './Son.js';
 import Qualite from './Qualite.js';
+import { plat, trait, cercle, halo, teinter, rgb } from './Art.js';
 
 // Projectile à tête chercheuse : il suit sa cible jusqu'à l'impact.
 export default class Projectile extends Entite {
@@ -58,9 +59,20 @@ export default class Projectile extends Entite {
     this.detruire();
   }
 
+  // Bille lumineuse et sa traînée
   afficher() {
-    noStroke();
-    fill(...this.couleur);
-    circle(this.x, this.y, this.rayon * 2);
+    const ctx = drawingContext;
+    const r = this.rayon;
+    const v = Math.hypot(this.vx, this.vy) || 1;
+    const dx = this.vx / v;
+    const dy = this.vy / v;
+    const [cr, cg, cb] = this.couleur;
+    if (this.vx || this.vy) {
+      trait(ctx, [[this.x - dx * r * 4.5, this.y - dy * r * 4.5], [this.x, this.y]], rgb([cr, cg, cb], 0.28), r * 1.3);
+      trait(ctx, [[this.x - dx * r * 2.2, this.y - dy * r * 2.2], [this.x, this.y]], rgb([cr, cg, cb], 0.55), r * 1.5);
+    }
+    halo(ctx, this.x, this.y, r * 2.8, this.couleur, 0.65);
+    plat(ctx, cercle(this.x, this.y, r), this.couleur, 1.3);
+    plat(ctx, cercle(this.x - r * 0.25, this.y - r * 0.25, r * 0.4), '#ffffff', 0);
   }
 }

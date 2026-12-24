@@ -1,6 +1,7 @@
 import Tourelle from './Tourelle.js';
 import Ennemi from './Ennemi.js';
 import Eclair from './Eclair.js';
+import { plat, volume, trait, boite, cercle, ovale, halo, sprite } from './Art.js';
 
 const PORTEE_REBOND = 100; // distance max entre deux ennemis enchaînés
 const PERTE_REBOND = 0.8; // chaque rebond fait 80 % des dégâts du précédent
@@ -23,22 +24,32 @@ export default class TourelleFoudre extends Tourelle {
     return this.estElite ? 6 : 3; // nombre total d'ennemis touchés
   }
 
-  // Élite : orbe lumineux à la pointe + arcs électriques qui crépitent
+  // Bobine électrique : deux fourches et un orbe
+  peindreTete(c, niveau, elite) {
+    for (const s of [-1, 1]) {
+      trait(c, [[2, s * 8], [13, s * 11], [22, s * 5]], [196, 206, 232], 4, 1.8);
+      plat(c, cercle(22, s * 5, 2.8), '#fff08a', 1.4);
+    }
+    for (const x of [-12, -8]) volume(c, ovale(x, 0, 3.4, 10), [196, 140, 80], x, 0, 8, 1.5);
+    this.peindreDome(c, 10.5, niveau, elite);
+    volume(c, cercle(15, 0, elite ? 5.5 : 4.2), [255, 190, 225], 15, 0, 5, 1.6);
+  }
+
+  animer(ctx, recul) {
+    super.animer(ctx, recul);
+    halo(ctx, 16, 0, 9 + 3 * Math.sin(frameCount * 0.35), this.couleur, 0.65);
+    if ((frameCount + Math.floor(this.x)) % 9 < 3) {
+      const j = Math.sin(frameCount * 2.3) * 3;
+      trait(ctx, [[22, -5], [19, j], [23, -j], [22, 5]], '#fff6c0', 1.3);
+    }
+  }
+
+  // Élite : arcs électriques qui crépitent sur les côtés
   dessinerElite(t) {
-    noStroke();
-    fill(255, 220, 240, 150 + 80 * Math.sin(frameCount * 0.4));
-    circle(16 * t, 0, 10 * t);
-    stroke(255, 240, 120);
-    strokeWeight(2 * t);
-    noFill();
+    const ctx = drawingContext;
     for (const s of [-1, 1]) {
       const j = Math.sin(frameCount * 0.6 + s) * 2 * t;
-      beginShape();
-      vertex(-4 * t, s * 8 * t);
-      vertex(2 * t, s * (13 * t + j));
-      vertex(6 * t, s * 8 * t);
-      vertex(12 * t, s * (13 * t - j));
-      endShape();
+      trait(ctx, [[-4 * t, s * 12 * t], [2 * t, s * (17 * t + j)], [6 * t, s * 12 * t], [12 * t, s * (17 * t - j)]], '#fff078', 2 * t, 0.8);
     }
   }
 

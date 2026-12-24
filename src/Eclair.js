@@ -1,4 +1,5 @@
 import Entite from './Entite.js';
+import { trait, halo, rgb } from './Art.js';
 
 const DUREE = 10; // frames d'affichage
 
@@ -30,22 +31,15 @@ export default class Eclair extends Entite {
     if (++this.#age >= DUREE) this.detruire();
   }
 
-  #tracer() {
-    for (let i = 1; i < this.trace.length; i++) {
-      line(this.trace[i - 1].x, this.trace[i - 1].y, this.trace[i].x, this.trace[i].y);
-    }
-  }
-
   afficher() {
-    const alpha = 255 * (1 - this.#age / DUREE);
-    push();
-    noFill();
-    stroke(...this.couleur, alpha * 0.5);
-    strokeWeight(5);
-    this.#tracer();
-    stroke(255, 255, 255, alpha);
-    strokeWeight(1.5);
-    this.#tracer();
-    pop();
+    const ctx = drawingContext;
+    const alpha = 1 - this.#age / DUREE;
+    const points = this.trace.map((p) => [p.x, p.y]);
+    ctx.save();
+    trait(ctx, points, rgb(this.couleur, alpha * 0.3), 11);
+    trait(ctx, points, rgb(this.couleur, alpha * 0.85), 4.5);
+    trait(ctx, points, rgb([255, 255, 255], alpha), 1.6);
+    ctx.restore();
+    for (let i = 5; i < this.trace.length; i += 5) halo(ctx, this.trace[i].x, this.trace[i].y, 17, this.couleur, alpha);
   }
 }
